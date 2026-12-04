@@ -199,6 +199,7 @@ COMMANDS = [
     ("--rename", "move files to match the path template"),
     ("--convert MODE", "auto | mp3 | flac, keeps tags and cover"),
     ("--report WHAT", "artists | genres | missing"),
+    ("--verify", "decode every file, report broken audio"),
     ("--search TEXT", "find tracks by artist, album or title"),
     ("--history", "list past runs"),
     ("--undo N", "revert run number N"),

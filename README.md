@@ -140,6 +140,7 @@ rescan and `q` to quit. The layout follows the terminal width.
 | `--report artists` | All artists with track counts, plus names that look like the same artist (case, punctuation, Cyrillic vs. Latin). |
 | `--report genres` | All genres with track counts. |
 | `--report missing` | Tracks missing album artist, album, title, track number, cover, lyrics, genre or date. |
+| `--verify` | Decodes the whole audio stream of every file and reports what is broken: not audio at all, decode errors, a length shorter than the header promises (a download cut in the middle) and, for FLAC, audio whose MD5 does not match the checksum stored when the file was encoded. Read-only, and slow by design - it reads every byte. Exits with 1 when something is broken. |
 | `--search TEXT` | Tracks whose artist, album artist, album, title or path contains TEXT. |
 | `--history` | Previous runs with their numbers. |
 | `--undo N` | Reverts run N (tags, covers, moves, trash, conversions). The undo is itself a run and can be undone. |

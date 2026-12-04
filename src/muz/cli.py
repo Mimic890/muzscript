@@ -12,6 +12,7 @@ from rich.table import Table
 from muz import __version__, reports, stats
 from muz import history as histmod
 from muz import plan as planmod
+from muz import verify as verifymod
 from muz.actions import Context, artists, clean, convert, dupes, embed, fetch, genres, rename
 from muz.config import load_rules
 from muz.library import Library
@@ -55,6 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--rename", action="store_true", help="move/rename files to match paths.template")
     a.add_argument("--convert", metavar="MODE", choices=convert.MODES, help="auto | mp3 | flac (see README)")
     a.add_argument("--report", metavar="WHAT", choices=reports.REPORTS, help="artists | genres | missing")
+    a.add_argument("--verify", action="store_true", help="decode every file and report broken, truncated or mismatched audio")
     a.add_argument("--search", metavar="TEXT", help="find tracks by artist, album, title or path")
     a.add_argument("--history", action="store_true", help="list previous runs")
     a.add_argument("--undo", metavar="N", type=int, help="revert run number N")
@@ -199,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
             console.print(f"[accent]Created {esc(str(lib.rules_file))}[/] [dim]- exceptions, aliases and templates live there.[/]")
 
         if not any([args.stats, args.dupes, args.artists, args.genres, args.clean, args.embed, args.fetch,
-                    args.rename, args.convert, args.report, args.search]):
+                    args.rename, args.convert, args.report, args.search, args.verify]):
             if is_interactive():
                 from muz.ui.dashboard import run
 
@@ -216,6 +218,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.report:
             {"artists": reports.report_artists, "genres": reports.report_genres, "missing": reports.report_missing}[args.report](ctx)
             return 0
+        if args.verify:
+            with progress_bar("Verifying (decoding every file)") as update:
+                result = verifymod.run(ctx, progress=update)
+            verifymod.show(result)
+            return 1 if result.broken else 0
         if args.search:
             reports.search(ctx, args.search)
             return 0
