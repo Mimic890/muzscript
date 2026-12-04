@@ -100,6 +100,7 @@ def test_isrc_search_matches_the_exact_recording(monkeypatch, provider):
 
 def test_acoustid_identifies_by_fingerprint(monkeypatch, provider, tmp_path):
     provider.acoustid_key = "key"
+    provider._acoustid_off = False
     audio = tmp_path / "a.flac"
     audio.write_bytes(b"x")
     monkeypatch.setattr(provider, "_fingerprint", lambda path: (212, "AQADt"))
@@ -142,3 +143,25 @@ def test_multi_disc_release_gets_disctotal(provider):
     release = dict(RELEASE, media=[{"track-count": 10}, {"track-count": 12}])
     tags = provider._tags(Candidate(recording=RECORDING, release=release), release)
     assert tags["DISCTOTAL"] == ["2"]
+
+
+def test_bad_acoustid_key_warns_once_and_falls_back(monkeypatch, provider, tmp_path):
+    provider.acoustid_key = "wrong"
+    provider._acoustid_off = False
+    audio = tmp_path / "a.flac"
+    audio.write_bytes(b"x")
+    monkeypatch.setattr(provider, "_fingerprint", lambda path: (212, "AQADt"))
+    monkeypatch.setattr(
+        MusicBrainzProvider,
+        "_json",
+        lambda self, url, params=None, timeout=20, attempts=3: (
+            {"status": "error", "error": {"code": 4, "message": "invalid API key"}}
+            if "acoustid" in url
+            else {"recordings": [RECORDING]}
+        ),
+    )
+    assert provider._acoustid_recording(Query(title="", artist="", path=str(audio))) == ""
+    assert provider.warnings and "invalid API key" in provider.warnings[0]
+    # The key is switched off, so the next file does not ask again.
+    assert provider._acoustid_recording(Query(title="", artist="", path=str(audio))) == ""
+    assert len(provider.warnings) == 1

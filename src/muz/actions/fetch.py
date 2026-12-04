@@ -16,6 +16,7 @@ from muz.providers import Provider, Query
 from muz.providers.base import download_image
 from muz.scanner import Track
 from muz.tags import Picture
+from muz.ui.console import console, esc
 from muz.ui.review import Proposal
 
 KINDS = ("tags", "lyrics", "covers")
@@ -78,6 +79,8 @@ def plan(ctx: Context, provider: Provider, kinds: set[str], progress=None) -> li
     tag_groups: dict[tuple[str, tuple], list[str]] = defaultdict(list)
     lyrics_edits: list[TagEdit] = []
     cover_groups: dict[str, list[str]] = defaultdict(list)
+    for warning in getattr(provider, "warnings", []):
+        console.print(f"[warn]{esc(warning)}[/]")
     for t, want, found in results:
         if "tags" in want:
             for field in FETCH_FIELDS:

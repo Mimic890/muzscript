@@ -55,10 +55,6 @@ def _quote(text: str) -> str:
     return "".join("\\" + c if c in '\\"()[]{}:+-!^~*?|&/' else c for c in text)
 
 
-class AcoustIDError(Exception):
-    pass
-
-
 class MusicBrainzProvider:
     name = "MusicBrainz"
 
@@ -67,6 +63,8 @@ class MusicBrainzProvider:
         self._lock = threading.Lock()
         self._last_call = 0.0
         self._fallback = None
+        self._acoustid_off = not self.acoustid_key
+        self.warnings: list[str] = []
 
     # ---------------------------------------------------------------- http
 
@@ -119,7 +117,7 @@ class MusicBrainzProvider:
 
     def _acoustid_recording(self, query: Query) -> str:
         """MusicBrainz recording id from the file's own fingerprint, or ''."""
-        if not (self.acoustid_key and query.path and Path(query.path).is_file()):
+        if self._acoustid_off or not self.acoustid_key or not (query.path and Path(query.path).is_file()):
             return ""
         print_ = self._fingerprint(Path(query.path))
         if not print_:
@@ -136,8 +134,12 @@ class MusicBrainzProvider:
             },
         )
         if data and data.get("status") == "error":
+            # A wrong key would otherwise fail every track in the run: say it once
+            # and carry on with the name-based search.
             message = (data.get("error") or {}).get("message") or "request failed"
-            raise AcoustIDError(f"AcoustID: {message} (check acoustid_key)")
+            self._acoustid_off = True
+            self.warnings.append(f"AcoustID rejected the key ({message}); matching by name instead")
+            return ""
         if not data or data.get("status") != "ok":
             return ""
         best = (0.0, "")
@@ -259,8 +261,6 @@ class MusicBrainzProvider:
         candidate = None
         try:
             candidate = self._match(query)
-        except AcoustIDError:
-            raise
         except Exception:
             candidate = None
 
@@ -294,4 +294,4 @@ class MusicBrainzProvider:
         return found
 
 
-__all__ = ["MusicBrainzProvider", "AcoustIDError"]
+__all__ = ["MusicBrainzProvider"]
