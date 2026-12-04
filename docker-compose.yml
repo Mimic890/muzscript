@@ -14,6 +14,8 @@ services:
     tty: true
     volumes:
       - ${MUSIC_DIR:-/srv/music}:/music
-    # AcoustID needs a free key; put MUZ_ACOUSTID_KEY=... in the same .env.
+    # AcoustID needs a free key; put MUZ_ACOUSTID_KEY=... (or ACOUSTID_API_KEY=...)
+    # in the same .env.
     environment:
       MUZ_ACOUSTID_KEY: ${MUZ_ACOUSTID_KEY:-}
+      ACOUSTID_API_KEY: ${ACOUSTID_API_KEY:-}

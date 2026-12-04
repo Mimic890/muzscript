@@ -267,6 +267,39 @@ def test_undo_removes_new_txxx_field_mp3(make_track):
     assert tagmod.TagWriter(p).physical("ARTISTS") == {}
 
 
+def test_convert_flac_to_mp3_keeps_tags_and_all_lyrics(make_track):
+    src = make_track(
+        "A/B/01.flac",
+        TITLE="Bailando",
+        ARTIST="Paradisio",
+        ARTISTS=["Paradisio", "Guest"],
+        ALBUM="Tarpeia",
+        TRACKNUMBER="1",
+        GENRE=["Eurodance", "Pop"],
+        LYRICS=["[00:01.00]one", "[00:05.00]two"],
+        cover=PNG,
+    )
+    ctx = ctx_for(make_track.root)
+    result = planmod.apply(ctx.lib, accept_all(convert.plan(ctx, "mp3")), "convert-mp3", converter=convert.make_converter(ctx.rules))
+    assert not result.errors
+
+    dst = src.with_suffix(".mp3")
+    info, tags, cover = tagmod.read(dst)
+    assert cover and info.bitrate > 0
+    assert tags["ARTISTS"] == ["Paradisio", "Guest"]
+    assert tags["GENRE"] == ["Eurodance", "Pop"]
+    # ID3 holds one lyric text per frame, so the values are joined, not dropped.
+    assert tags["LYRICS"] == ["[00:01.00]one\n[00:05.00]two"]
+    assert not src.exists()  # the original is in .muztrash
+
+
+def test_convert_refuses_to_wrap_lossy_audio_in_flac(make_track):
+    """MP3 -> FLAC would only make the file bigger, so the plan stays empty."""
+    make_track("A/B/01.mp3", TITLE="t", ARTIST="a")
+    ctx = ctx_for(make_track.root)
+    assert convert.plan(ctx, "flac") == []
+
+
 def test_convert_keeps_tags_and_cover(make_track):
     src = make_track("A/L/01.m4a", kind=".alac.m4a")
     # m4a is read-only for muz, so tag it with mutagen directly

@@ -136,7 +136,7 @@ rescan and `q` to quit. The layout follows the terminal width.
 | `--embed` | Embeds `cover.jpg` / `folder.jpg` / ... into tracks without a cover, and `Track.lrc` / `Track.txt` into tracks without lyrics. |
 | `--fetch KINDS` | Fills missing data from the internet: `tags`, `lyrics`, `covers` or `all` (comma-separated). Only empty fields are filled. MusicBrainz answers tags and covers, the built-in LRCLIB + Deezer client answers everything it can, including lyrics. |
 | `--rename` | Moves and renames files to match `paths.template`. Lyrics files travel with their track; when a whole album folder moves, its cover and other files move too, and empty folders are removed. |
-| `--convert MODE` | `auto`: every file that is not MP3/FLAC becomes FLAC if it is lossless (ALAC, WAV...) or MP3 if it is lossy. `mp3`: everything that is not MP3 (FLAC included) becomes MP3. `flac`: lossless files become FLAC. All tags, lyrics and the cover are copied; the original goes to `.muztrash/`. |
+| `--convert MODE` | `auto`: every file that is not MP3/FLAC becomes FLAC if it is lossless (ALAC, WAV...) or MP3 if it is lossy. `mp3`: everything that is not MP3 (FLAC included) becomes MP3. `flac`: lossless files become FLAC - lossy files are skipped, because wrapping MP3 in FLAC only makes it bigger. Tags (multi-valued included, several lyric values joined), lyrics and the cover are copied; the original goes to `.muztrash/`, so `--undo` brings it back. |
 | `--report artists` | All artists with track counts, plus names that look like the same artist (case, punctuation, Cyrillic vs. Latin). |
 | `--report genres` | All genres with track counts. |
 | `--report missing` | Tracks missing album artist, album, title, track number, cover, lyrics, genre or date. |
@@ -233,7 +233,7 @@ recording id directly. It needs a free key
 (<https://acoustid.org/new-application>):
 
 ```sh
-export MUZ_ACOUSTID_KEY=xxxxxxxx      # or acoustid_key in .muzrules.toml
+export MUZ_ACOUSTID_KEY=xxxxxxxx      # ACOUSTID_API_KEY works too, as does acoustid_key in .muzrules.toml
 ```
 
 Without the key (or without `fpcalc`) muz falls back to MusicBrainz search by

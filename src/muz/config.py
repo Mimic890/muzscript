@@ -122,7 +122,11 @@ class Rules:
             flac_compression=int(convert.get("flac_compression", 8)),
             duration_tolerance=float(dupes.get("duration_tolerance", 3.0)),
             provider=str(fetch.get("provider", "auto")).lower(),
-            acoustid_key=str(fetch.get("acoustid_key", "") or os.environ.get("MUZ_ACOUSTID_KEY", "")).strip(),
+            acoustid_key=str(
+                fetch.get("acoustid_key", "")
+                or os.environ.get("MUZ_ACOUSTID_KEY", "")
+                or os.environ.get("ACOUSTID_API_KEY", "")
+            ).strip(),
         )
         rules.validate()
         return rules

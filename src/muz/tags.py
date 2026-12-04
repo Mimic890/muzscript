@@ -168,7 +168,8 @@ def _id3_set(tags: id3.ID3, key: str, values: list[str]) -> None:
     elif key == "LYRICS":
         tags.delall("USLT")
         if values:
-            tags.add(id3.USLT(encoding=enc, lang="XXX", desc="", text=values[0]))
+            # ID3 has one lyric text per frame; FLAC may carry several values.
+            tags.add(id3.USLT(encoding=enc, lang="XXX", desc="", text="\n".join(values)))
     elif key == "COMMENT":
         for frame in list(tags.getall("COMM")):
             if frame.desc == "":
