@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "muz"
-version = "0.2.9"
+version = "0.3.0"
 description = "Music library maintenance tool: duplicates, tags, file names, covers, lyrics and conversion."
 readme = "README.md"
 license = "MIT"
@@ -12,7 +12,6 @@ requires-python = ">=3.12"
 dependencies = [
     "mutagen>=1.47",
     "rich>=13.7",
-    "textual>=1.0",
 ]
 
 [project.optional-dependencies]

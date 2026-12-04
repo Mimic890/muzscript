@@ -17,11 +17,12 @@ from muz.actions import Context, artists, clean, convert, dupes, embed, fetch, g
 from muz.config import load_rules
 from muz.library import Library
 from muz.scanner import scan
-from muz.ui.console import confirm, console, esc, is_interactive, progress_bar
+from muz.ui.console import ask, confirm, console, esc, is_interactive, progress_bar
 from muz.ui.review import Proposal, review, show_dry_run
 
 EPILOG = """\
-Without an action, muz scans the library and opens the statistics dashboard.
+Without an action in a terminal, muz opens a menu; without one it prints
+the statistics.
 Nothing is changed unless --apply is given; every applied run can be undone
 with --undo N (see --history).
 
@@ -54,7 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--embed", action="store_true", help="embed cover images and .lrc files lying next to tracks")
     a.add_argument("--fetch", metavar="KINDS", help="fill missing tags,lyrics,covers from the internet (or: all)")
     a.add_argument("--rename", action="store_true", help="move/rename files to match paths.template")
-    a.add_argument("--convert", metavar="MODE", choices=convert.MODES, help="auto | mp3 | flac (see README)")
+    a.add_argument("--convert", metavar="mp3", choices=convert.MODES, help="auto | mp3 | flac (see README)")
     a.add_argument("--report", metavar="WHAT", choices=reports.REPORTS, help="artists | genres | missing")
     a.add_argument("--verify", action="store_true", help="decode every file and report broken, truncated or mismatched audio")
     a.add_argument("--search", metavar="TEXT", help="find tracks by artist, album, title or path")
@@ -67,6 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
     o.add_argument("-y", "--yes", action="store_true", help="answer yes to the final [Y/n] confirmation")
     o.add_argument("--acoustic", action="store_true", help="with --dupes: verify by sound using fpcalc")
     o.add_argument("--no-cache", action="store_true", help="re-read every file instead of using .muzcache.db")
+    o.add_argument("--no-menu", action="store_true", help="with no action: print the statistics instead of the menu")
     o.add_argument("--version", action="version", version=f"muz {__version__}")
     return p
 
@@ -179,6 +181,114 @@ def cmd_undo(lib: Library, number: int, args) -> int:
     return 1 if result.errors else 0
 
 
+def _offer(lib: Library, proposals: list[Proposal], what: str, action: str, args, converter=None) -> int:
+    """Menu flow: show the dry run, ask, then go through them one by one."""
+    if not proposals:
+        console.print(f"[ok]{what}: nothing to fix.[/]")
+        return 0
+    show_dry_run(proposals, what)
+    if not confirm("Go through these one by one?", assume_yes=False):
+        console.print("[warn]Nothing changed.[/]")
+        return 0
+    ops = review(proposals, auto=False)
+    return apply_ops(lib, ops, action, args, converter)
+
+
+def cmd_menu(lib: Library, rules, args) -> int:
+    from muz.providers import get_provider
+    from muz.ui import menu as menumod
+
+    def ctx_now() -> Context:
+        return Context(lib, rules, do_scan(lib, not args.no_cache))
+
+    def header():
+        return menumod.header(stats.compute(scan(lib, use_cache=True)), str(lib.root))
+
+    def action(fn):
+        def run() -> int:
+            return fn(ctx_now())
+
+        return run
+
+    def menu_stats(ctx: Context) -> int:
+        console.print(stats.layout(stats.compute(ctx.scan), console.width))
+        return 0
+
+    def menu_missing(ctx: Context) -> int:
+        reports.report_missing(ctx)
+        return 0
+
+    def menu_fetch(ctx: Context) -> int:
+        provider = get_provider(rules.provider, rules.acoustid_key)
+        console.print(f"[dim]Source: {provider.name}[/]")
+        with progress_bar("Looking up") as update:
+            proposals = fetch.plan(ctx, provider, {"tags", "lyrics", "covers"}, progress=update)
+        return _offer(lib, proposals, "Fetch", "fetch-covers-lyrics-tags", args)
+
+    def menu_search(ctx: Context) -> int:
+        text = ask("[accent]Find[/] ")
+        if not text:
+            return 0
+        reports.search(ctx, text)
+        return 0
+
+    def menu_dupes(ctx: Context) -> int:
+        acoustic = confirm("Compare the audio with fpcalc as well?", assume_yes=False)
+        if acoustic and not dupes.fpcalc_available():
+            console.print("[err]fpcalc is not installed.[/]")
+            return 2
+        with progress_bar("Comparing") as update:
+            groups = dupes.find(ctx, acoustic=acoustic, progress=update)
+        if not groups:
+            console.print("[ok]No duplicates found.[/]")
+            return 0
+        dupes.show_all(groups)
+        if not confirm("Keep the ★ copy and move the others to .muztrash?", assume_yes=False):
+            console.print("[warn]Nothing changed.[/]")
+            return 0
+        return apply_ops(lib, dupes.review(groups, auto=False), "remove-duplicates", args)
+
+    def menu_verify(ctx: Context) -> int:
+        console.print("[dim]This reads every byte: a few minutes for a large library.[/]")
+        with progress_bar("Verifying (decoding every file)") as update:
+            result = verifymod.run(ctx, progress=update)
+        verifymod.show(result)
+        return 1 if result.broken else 0
+
+    def menu_history(ctx: Context) -> int:
+        sessions = histmod.list_sessions(lib)
+        if not sessions:
+            console.print("[dim]No history yet.[/]")
+            return 0
+        cmd_history(lib)
+        number = ask("[accent]Undo which run?[/] (Enter to skip) ")
+        if not number:
+            return 0
+        try:
+            wanted = int(number)
+        except ValueError:
+            console.print(f"[warn]{esc(number)} is not a number.[/]")
+            return 2
+        return cmd_undo(lib, wanted, args)
+
+    entries = [
+        menumod.Entry("1", "Statistics", "what the library looks like", action(menu_stats)),
+        menumod.Entry("2", "What is missing", "tags, lyrics and covers that are empty", action(menu_missing)),
+        menumod.Entry("3", "Fill from the internet", "MusicBrainz, AcoustID, Deezer, LRCLIB", action(menu_fetch)),
+        menumod.Entry("4", "Clean tags", "junk fields, LRC headers, stray spaces", action(lambda c: _offer(lib, clean.plan(c), "Clean", "clean-tags", args))),
+        menumod.Entry("5", "Split artists", "«A feat. B» becomes a multi-valued ARTISTS", action(lambda c: _offer(lib, artists.plan(c), "Artists", "split-artists", args))),
+        menumod.Entry("6", "Fix genres", "split, merge and normalise GENRE", action(lambda c: _offer(lib, genres.plan(c), "Genres", "fix-genres", args))),
+        menumod.Entry("7", "Embed what is beside the tracks", "covers and .lrc files lying in the album folder", action(lambda c: _offer(lib, embed.plan(c), "Embed", "embed-covers-lyrics", args))),
+        menumod.Entry("8", "Rename files", "move them to the path template", action(lambda c: _offer(lib, rename.plan(c), "Rename", "rename-files", args))),
+        menumod.Entry("9", "Convert FLAC to MP3", "keeping tags, lyrics and the cover", action(lambda c: _offer(lib, convert.plan(c, "mp3"), "Convert", "convert-mp3", args, convert.make_converter(rules)))),
+        menumod.Entry("10", "Duplicates", "find the same recording stored twice", action(menu_dupes)),
+        menumod.Entry("11", "Search", "by artist, album, title or path", action(menu_search)),
+        menumod.Entry("12", "History and undo", "revert an earlier run", action(menu_history)),
+        menumod.Entry("13", "Check integrity", "decode every file (slow, reads everything)", action(menu_verify)),
+    ]
+    return menumod.run(entries, header)
+
+
 def main(argv: list[str] | None = None) -> int:
     if sys.platform != "linux":
         print("muz supports Linux only.", file=sys.stderr)
@@ -202,11 +312,8 @@ def main(argv: list[str] | None = None) -> int:
 
         if not any([args.stats, args.dupes, args.artists, args.genres, args.clean, args.embed, args.fetch,
                     args.rename, args.convert, args.report, args.search, args.verify]):
-            if is_interactive():
-                from muz.ui.dashboard import run
-
-                run(lib, use_cache=not args.no_cache)
-                return 0
+            if is_interactive() and not args.no_menu:
+                return cmd_menu(lib, rules, args)
             args.stats = True
 
         ctx = Context(lib, rules, do_scan(lib, not args.no_cache))

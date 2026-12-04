@@ -17,7 +17,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from muz import tags as tagmod
-from muz.formats import AUDIO_EXTS, WRITABLE_EXTS
+from muz.formats import AUDIO_EXTS, FOREIGN_AUDIO_EXTS, WRITABLE_EXTS
 from muz.library import Library
 
 CACHE_VERSION = 1
@@ -76,6 +76,7 @@ class ScanResult:
     album_folders: int = 0
     loose_files: int = 0  # audio files not at <artist>/<album>/<file> depth
     unreadable_dirs: list[tuple[str, str]] = field(default_factory=list)  # rel, reason
+    foreign_audio: Counter = field(default_factory=Counter)  # extension -> count
 
 
 def walk(lib: Library) -> tuple[list[tuple[str, int, float]], ScanResult]:
@@ -118,6 +119,8 @@ def walk(lib: Library) -> tuple[list[tuple[str, int, float]], ScanResult]:
             else:
                 result.other_files[ext or "(none)"] += 1
                 result.other_size += st.st_size
+                if ext in FOREIGN_AUDIO_EXTS:
+                    result.foreign_audio[ext] += 1
     return audio, result
 
 

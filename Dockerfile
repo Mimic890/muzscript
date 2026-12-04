@@ -1,6 +1,6 @@
 # muz: music library maintenance tool.
 # Build:  docker compose -f docker-compose.build.yml build
-# Run:    docker compose -f docker-compose.build.yml run --rm muz            (dashboard)
+# Run:    docker compose -f docker-compose.build.yml run --rm muz            (menu)
 #         docker compose -f docker-compose.build.yml run --rm muz --dupes    (any muz arguments)
 # The published image: ghcr.io/mimic890/muzscript (see docker-compose.yml).
 

@@ -1,6 +1,6 @@
 # Run the published image from GitHub Container Registry.
 #   docker compose pull
-#   docker compose run --rm muz              (dashboard)
+#   docker compose run --rm muz              (menu)
 #   docker compose run --rm muz --dupes      (any muz arguments)
 # To build the image yourself instead, use docker-compose.build.yml.
 services:

@@ -1,10 +1,9 @@
-"""--convert: re-encode audio with ffmpeg, keeping every tag, the lyrics and the cover.
+"""--convert: turn FLAC into MP3 with ffmpeg, keeping every tag, the lyrics and the cover.
 
-Modes:
-  auto  every file that is not MP3/FLAC -> FLAC if its source is lossless, else MP3
-  mp3   every file that is not MP3 (FLAC included) -> MP3
-  flac  every lossless file that is not FLAC -> FLAC (lossy files are skipped:
-        re-encoding them to FLAC only makes them bigger)
+muz works with MP3 and FLAC only, so there is one direction left: FLAC -> MP3,
+which is the only useful one. MP3 -> FLAC is refused on purpose - re-encoding
+lossy audio to a lossless container makes the file bigger and the sound no
+better, so that is not a conversion, it is a mistake.
 
 ffmpeg only encodes the audio; tags and pictures are copied with mutagen, so
 multi-valued tags survive. The original goes to .muztrash/.
@@ -24,24 +23,13 @@ from muz.plan import Convert
 from muz.ui.console import console, esc
 from muz.ui.review import Proposal
 
-MODES = ("auto", "mp3", "flac")
+MODES = ("mp3",)
 # Values describing the old encoding; wrong after re-encoding.
 DROP_TAGS = {"ENCODER", "ENCODEDBY", "ENCODING", "ITUNSMPB", "ITUNNORM", "ITUNPGAP", "ENCODER SETTINGS", "ENCODERSETTINGS"}
 
 
 def ffmpeg_available() -> bool:
     return shutil.which("ffmpeg") is not None
-
-
-def target_format(track, mode: str) -> str | None:
-    ext = track.ext
-    if mode == "mp3":
-        return "mp3" if ext != ".mp3" else None
-    if mode == "flac":
-        return "flac" if track.info.lossless and ext != ".flac" else None
-    if ext in (".mp3", ".flac"):
-        return None
-    return "flac" if track.info.lossless else "mp3"
 
 
 def ffmpeg_args(src: Path, dst: Path, fmt: str, rules: Rules, sample_rate: int) -> list[str]:
@@ -53,10 +41,6 @@ def ffmpeg_args(src: Path, dst: Path, fmt: str, rules: Rules, sample_rate: int) 
         if sample_rate > 48000:  # LAME supports at most 48 kHz
             args += ["-ar", "44100" if sample_rate % 44100 == 0 else "48000"]
         args += ["-id3v2_version", "4"]
-    else:
-        args += ["-c:a", "flac", "-compression_level", str(rules.flac_compression)]
-        if src.suffix.lower() in (".dsf", ".dff"):  # DSD: FLAC cannot store MHz rates
-            args += ["-ar", "176400", "-sample_fmt", "s32"]
     return args + [str(dst)]
 
 
@@ -81,40 +65,28 @@ def make_converter(rules: Rules):
     return convert_file
 
 
-def plan(ctx: Context, mode: str) -> list[Proposal]:
+def plan(ctx: Context, mode: str = "mp3") -> list[Proposal]:
     if not ffmpeg_available():
         raise RuntimeError("ffmpeg is not installed (apt install ffmpeg), or use the Docker image")
     lib = ctx.lib
-    by_folder: dict[tuple[str, str, str], list[Convert]] = defaultdict(list)
-    skipped = []
-    planned: set[str] = set()
+    by_folder: dict[tuple[str, str], list[Convert]] = defaultdict(list)
     for t in ctx.scan.tracks:
-        if t.error:
+        if t.error or t.ext != ".flac":
             continue
-        fmt = target_format(t, mode)
-        if fmt is None:
-            if mode == "flac" and not t.info.lossless and t.ext != ".flac":
-                skipped.append(t.rel)
-            continue
-        dst = str(PurePosixPath(t.rel).with_suffix(f".{fmt}"))
-        if dst in planned or lib.abs(dst).exists():
+        dst = str(PurePosixPath(t.rel).with_suffix(".mp3"))
+        if lib.abs(dst).exists():
             console.print(f"[warn]Skipped {esc(t.rel)}: {esc(dst)} already exists.[/]")
             continue
-        planned.add(dst)
-        folder = str(PurePosixPath(t.rel).parent)
-        by_folder[(folder, t.ext, fmt)].append(Convert(t.rel, dst, fmt, "convert"))
-    if skipped:
-        console.print(f"[dim]{len(skipped)} lossy file(s) not converted to FLAC (it would not improve them).[/]")
+        by_folder[(str(PurePosixPath(t.rel).parent), t.ext)].append(Convert(t.rel, dst, "mp3", "convert"))
 
     quality = f"MP3 {'V0' if ctx.rules.mp3_quality == 'V0' else '320k'}"
     proposals = []
-    for (folder, ext, fmt), ops in sorted(by_folder.items()):
-        target = quality if fmt == "mp3" else f"FLAC (level {ctx.rules.flac_compression})"
+    for (folder, ext), ops in sorted(by_folder.items()):
         proposals.append(
             Proposal(
                 title="Convert",
                 current=[("Folder", folder), ("Format", f"{len(ops)} × {ext[1:].upper()}")],
-                suggested=[target, "original files go to .muztrash/"],
+                suggested=[quality, "original files go to .muztrash/"],
                 files=[op.rel for op in ops],
                 build=lambda _v, ops=ops: list(ops),
                 editable=False,

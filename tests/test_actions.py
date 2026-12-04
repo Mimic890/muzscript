@@ -300,38 +300,20 @@ def test_convert_refuses_to_wrap_lossy_audio_in_flac(make_track):
     assert convert.plan(ctx, "flac") == []
 
 
-def test_convert_keeps_tags_and_cover(make_track):
-    src = make_track("A/L/01.m4a", kind=".alac.m4a")
-    # m4a is read-only for muz, so tag it with mutagen directly
-    from mutagen.mp4 import MP4, MP4Cover
-
-    m = MP4(src)
-    m["\xa9nam"] = ["Title"]
-    m["\xa9ART"] = ["A feat. B"]
-    m["trkn"] = [(2, 10)]
-    m["covr"] = [MP4Cover(PNG, MP4Cover.FORMAT_PNG)]
-    m.save()
-    lossy = make_track("A/L/02.ogg")
-    ctx = ctx_for(make_track.root)
-    proposals = convert.plan(ctx, "auto")
-    ops = accept_all(proposals)
-    assert sorted((o.rel, o.dst) for o in ops) == [("A/L/01.m4a", "A/L/01.flac"), ("A/L/02.ogg", "A/L/02.mp3")]
-    result = planmod.apply(ctx.lib, ops, "convert-auto", converter=convert.make_converter(ctx.rules))
-    assert not result.errors, result.errors
-    info, tags, has_cover = tagmod.read(make_track.root / "A/L/01.flac")
-    assert info.lossless and tags["TITLE"] == ["Title"] and tags["TRACKNUMBER"] == ["2"] and tags["TRACKTOTAL"] == ["10"]
-    assert has_cover
-    assert (make_track.root / "A/L/02.mp3").is_file()
-    assert not src.exists() and not lossy.exists()
-    planmod.undo(ctx.lib, result.session)
-    assert src.exists() and lossy.exists() and not (make_track.root / "A/L/01.flac").exists()
-
-
-def test_convert_flac_mode_skips_lossy(make_track):
+def test_convert_ignores_formats_muz_does_not_handle(make_track):
+    """m4a and ogg are not muz's business: they are counted, never converted."""
     make_track("a.ogg")
     make_track("b.m4a", kind=".alac.m4a")
-    ops = accept_all(convert.plan(ctx_for(make_track.root), "flac"))
-    assert [(o.rel, o.fmt) for o in ops] == [("b.m4a", "flac")]
+    make_track("c.mp3")
+    assert convert.plan(ctx_for(make_track.root), "mp3") == []
+
+
+def test_convert_turns_every_flac_into_mp3(make_track):
+    make_track("A/L/01.flac", TITLE="t", ARTIST="a", seconds=6)
+    make_track("A/L/02.flac", TITLE="u", ARTIST="a", seconds=6)
+    ops = accept_all(convert.plan(ctx_for(make_track.root), "mp3"))
+    assert sorted(o.rel for o in ops) == ["A/L/01.flac", "A/L/02.flac"]
+    assert {o.fmt for o in ops} == {"mp3"}
 
 
 def test_interactive_review(make_track, monkeypatch):

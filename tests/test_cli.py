@@ -42,7 +42,8 @@ def test_stats_and_reports(make_track, capsys):
     root = str(make_track.root)
     assert main([root, "--stats"]) == 0
     out = capsys.readouterr().out
-    assert "FLAC" in out and "read-only" in out and ".jpg" in out
+    assert "FLAC" in out and "MP3" in out and ".jpg" in out
+    assert "Not handled" in out and "M4A 1" in out
     assert main([root, "--report", "artists"]) == 0
     assert "Possibly the same artist" in capsys.readouterr().out
     assert main([root, "--search", "eldz"]) == 0

@@ -39,6 +39,7 @@ class Stats:
     artists: int = 0
     albums: int = 0
     issues: dict[str, int] = field(default_factory=dict)
+    foreign_audio: Counter = field(default_factory=Counter)
 
 
 ISSUES = {
@@ -86,6 +87,7 @@ def compute(scan: ScanResult) -> Stats:
         loose_files=scan.loose_files,
         other_files=scan.other_files,
         other_size=scan.other_size,
+        foreign_audio=scan.foreign_audio,
     )
     formats: dict[str, FormatStat] = defaultdict(FormatStat)
     issues: Counter = Counter()
@@ -132,6 +134,9 @@ def overview_table(s: Stats) -> Table:
     t.add_row("  album folders", f"{s.album_folders:,}")
     if s.loose_files:
         t.add_row("Tracks outside Artist/Album/", Text(f"{s.loose_files:,}", style="yellow"))
+    if s.foreign_audio:
+        listed = ", ".join(f"{ext[1:].upper()} {n:,}" for ext, n in s.foreign_audio.most_common())
+        t.add_row("Not handled (convert yourself)", Text(listed, style="yellow"))
     return t
 
 
@@ -141,18 +146,10 @@ def formats_table(s: Stats) -> Table:
     t.add_column("Tracks", justify="right")
     t.add_column("Size", justify="right")
     t.add_column("Length", justify="right")
-    t.add_column("muz", justify="center")
     for ext, f in s.formats.items():
-        editable = ext in (".mp3", ".flac")
-        t.add_row(
-            ext[1:].upper(),
-            f"{f.count:,}",
-            human_size(f.size),
-            human_duration(f.duration),
-            Text("edit", style="green") if editable else Text("read-only", style="grey58"),
-        )
+        t.add_row(ext[1:].upper(), f"{f.count:,}", human_size(f.size), human_duration(f.duration))
     if not s.formats:
-        t.add_row("—", "0", "0 B", "0:00", "")
+        t.add_row("—", "0", "0 B", "0:00")
     return t
 
 

@@ -1,9 +1,10 @@
 # muz
 
-A command-line and TUI tool for keeping a music library tidy: find duplicates,
-fix tags, split artists and genres, embed covers and lyrics, fetch missing
-metadata, rename files into a clean folder structure and convert formats.
-Every change can be undone.
+A command-line tool for keeping a music library tidy: find duplicates, fix
+tags, split artists and genres, embed covers and lyrics, fetch missing metadata,
+rename files into a clean folder structure, convert FLAC to MP3 and check that
+every file decodes. Run it with no arguments and it opens a menu; every entry is
+also a flag, so it works from a script or a cron job. Every change can be undone.
 
 > **Linux only.** muz is written for Linux file systems and is not tested on
 > Windows or macOS. It does not handle Windows path rules (reserved names,
@@ -26,11 +27,9 @@ Tracks without it are reported and never guessed.
 
 ## What muz changes and what it does not
 
-- **Reads** every common audio format: MP3, FLAC, M4A/ALAC/AAC, Ogg Vorbis,
-  Opus, WMA, WAV, AIFF, APE, WavPack, Musepack, DSF.
-- **Writes** tags only to **MP3 and FLAC**. Other formats are shown in
-  statistics, compared by `--dupes` and can be converted by `--convert`, but
-  their tags are never touched.
+- **Handles MP3 and FLAC**, and nothing else. Other formats (M4A, Opus, Ogg,
+  WAV...) are counted in the statistics under "Not handled (convert yourself)"
+  so a stray file cannot hide, but muz never opens, tags or converts them.
 - MP3 tags are saved as **ID3v2.4**: that is the only ID3 version that stores
   several artists or genres properly.
 - **Dry run by default.** Without `--apply` muz only shows what it would do.
@@ -75,7 +74,7 @@ curl -fsSLO https://raw.githubusercontent.com/mimic890/muzscript/main/docker-com
 # point MUSIC_DIR at your library, set PUID/PGID if your user id is not 1000 (`id`)
 printf 'MUSIC_DIR=/srv/music\nPUID=1000\nPGID=1000\n' > .env
 docker compose pull
-docker compose run --rm muz            # dashboard
+docker compose run --rm muz            # menu
 docker compose run --rm muz --dupes    # any muz arguments
 ```
 
@@ -119,16 +118,18 @@ muz [LIBRARY] [ACTION] [--apply] [--auto] [--yes]
 
 `LIBRARY` defaults to `$MUZ_LIBRARY`, then `/music`, then the current folder.
 
-Run without an action to open the **dashboard**: number of tracks per format,
-size and length, artist and album folders, other files by extension and a list
-of things to check (missing album artist, covers, lyrics...). Press `r` to
-rescan and `q` to quit. The layout follows the terminal width.
+Run without an action in a terminal and it opens a **menu**: a one-screen
+summary of the library (tracks, albums, artists, size, what is missing) and a
+numbered list of everything below. Pick a number, the action runs in dry-run
+mode, you see what it would change and answer `[Y/n]`; then you are back at the
+menu. `q` quits, `--no-menu` prints the statistics instead, and when there is no
+terminal (cron, a pipe) muz prints the statistics by itself.
 
 ### Actions
 
 | Action | What it does |
 |---|---|
-| `--stats` | The dashboard statistics as plain output (also used when there is no terminal). |
+| `--stats` | Library statistics as plain output (also what a bare run prints when there is no terminal). |
 | `--dupes` | Finds the same recording stored more than once: identical audio (FLAC audio MD5, MP3 frames without tags), same ISRC, or same main artist + title with the same length ("feat.", "Remastered" and similar are ignored). With `--apply` you choose which copy to keep; the best one is marked ★ (lossless, bit depth, sample rate, bitrate, then tag completeness). Add `--acoustic` to check candidates by sound with Chromaprint. |
 | `--artists` | Splits `A feat. B, C` into the multi-valued `ARTISTS` tag (and `ALBUMARTIST` into `ALBUMARTISTS`). `ARTIST` keeps its display text. Exceptions such as `Simon & Garfunkel` are not split; aliases merge spellings of one artist. |
 | `--genres` | Splits `Rock, Pop` into separate `GENRE` values and merges spellings (`hip hop` → `Hip-Hop`). |
@@ -136,7 +137,7 @@ rescan and `q` to quit. The layout follows the terminal width.
 | `--embed` | Embeds `cover.jpg` / `folder.jpg` / ... into tracks without a cover, and `Track.lrc` / `Track.txt` into tracks without lyrics. |
 | `--fetch KINDS` | Fills missing data from the internet: `tags`, `lyrics`, `covers` or `all` (comma-separated). Only empty fields are filled. MusicBrainz answers tags and covers, the built-in LRCLIB + Deezer client answers everything it can, including lyrics. |
 | `--rename` | Moves and renames files to match `paths.template`. Lyrics files travel with their track; when a whole album folder moves, its cover and other files move too, and empty folders are removed. |
-| `--convert MODE` | `auto`: every file that is not MP3/FLAC becomes FLAC if it is lossless (ALAC, WAV...) or MP3 if it is lossy. `mp3`: everything that is not MP3 (FLAC included) becomes MP3. `flac`: lossless files become FLAC - lossy files are skipped, because wrapping MP3 in FLAC only makes it bigger. Tags (multi-valued included, several lyric values joined), lyrics and the cover are copied; the original goes to `.muztrash/`, so `--undo` brings it back. |
+| `--convert mp3` | Turns FLAC into MP3, since that is the only direction that makes sense (MP3 -> FLAC would only make the file bigger). Tags - multi-valued ones included, several lyric values joined - the cover and the lyrics are copied; the original goes to `.muztrash/`, so `--undo` brings it back. |
 | `--report artists` | All artists with track counts, plus names that look like the same artist (case, punctuation, Cyrillic vs. Latin). |
 | `--report genres` | All genres with track counts. |
 | `--report missing` | Tracks missing album artist, album, title, track number, cover, lyrics, genre or date. |
@@ -171,14 +172,14 @@ For duplicates: `Enter` keeps ★, `1` or `1,3` keeps those copies, `s` skips,
 ### Examples
 
 ```sh
-muz /music                                  # dashboard
+muz /music                                  # menu
 muz /music --dupes                          # list duplicates
 muz /music --dupes --acoustic --apply       # choose which copies to keep
 muz /music --clean --apply --auto --yes     # clean everything, no questions
 muz /music --artists --apply                # split artists, one question per problem
 muz /music --fetch lyrics,covers --apply
 muz /music --rename                         # preview the new folder structure
-muz /music --convert auto --apply
+muz /music --convert mp3 --apply
 muz /music --history
 muz /music --undo 3
 ```
