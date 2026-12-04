@@ -87,6 +87,14 @@ class MusicBrainzProvider:
                 except urllib.error.HTTPError as exc:
                     if exc.code == 404:  # no cover, no such release: not an error
                         return None
+                    if exc.code in (400, 401, 403):
+                        # AcoustID answers a rejected key with HTTP 400 and a JSON
+                        # body that says why; keep it so the caller can report it.
+                        try:
+                            payload = json.loads(exc.read())
+                        except (ValueError, OSError):
+                            return None
+                        return payload if isinstance(payload, dict) else None
                     if exc.code not in (429, 500, 502, 503) or attempt == attempts - 1:
                         return None
                     wait = 2 * (attempt + 1)

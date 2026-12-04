@@ -165,3 +165,18 @@ def test_bad_acoustid_key_warns_once_and_falls_back(monkeypatch, provider, tmp_p
     # The key is switched off, so the next file does not ask again.
     assert provider._acoustid_recording(Query(title="", artist="", path=str(audio))) == ""
     assert len(provider.warnings) == 1
+
+
+def test_http_400_json_body_is_returned_not_swallowed(provider, monkeypatch):
+    import io
+    import json as jsonmod
+    import urllib.error
+
+    body = jsonmod.dumps({"status": "error", "error": {"code": 4, "message": "invalid API key"}}).encode()
+
+    def boom(request, timeout=20):
+        raise urllib.error.HTTPError(request.full_url, 400, "Bad Request", {}, io.BytesIO(body))
+
+    monkeypatch.setattr("urllib.request.urlopen", boom)
+    data = provider._json("https://api.acoustid.org/v2/lookup", {"client": "x"}, attempts=1)
+    assert data and data["error"]["message"] == "invalid API key"
