@@ -25,9 +25,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
-# Set SPOTIFLAC=0 to build a smaller image without SpotiFLAC (--fetch then uses Deezer + LRCLIB).
-ARG SPOTIFLAC=1
-RUN if [ "$SPOTIFLAC" = "1" ]; then pip install ".[spotiflac]"; else pip install .; fi \
+# Set MORNYE=0 to build a smaller image without Mornye (--fetch then uses the
+# built-in Deezer + LRCLIB client only). Mornye pulls its own GUI/web stack, so
+# the difference is a few hundred megabytes.
+ARG MORNYE=1
+RUN if [ "$MORNYE" = "1" ]; then pip install ".[mornye]"; else pip install .; fi \
     && rm -rf /app/src /app/build
 
 WORKDIR /music

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "muz"
-version = "0.1.0"
+version = "0.2.0"
 description = "Music library maintenance tool: duplicates, tags, file names, covers, lyrics and conversion."
 readme = "README.md"
 license = "MIT"
@@ -16,10 +16,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# SpotiFLAC changes its internal API between major versions, so it is pinned
-# exactly and only ever called through muz/providers/spotiflac.py.
-spotiflac = ["SpotiFLAC==5.0.0"]
-dev = ["pytest>=8"]
+# Mornye is a downloader whose metadata client is an optional extension
+# (utilities.sflx) that has to be configured through a registry. muz only calls
+# its public search/get_track_metadata API, from one file: providers/mornye.py.
+mornye = ["mornye>=2.3"]
+dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]
 muz = "muz.cli:main"

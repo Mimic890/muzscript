@@ -67,8 +67,9 @@ flac_compression = 8
 duration_tolerance = 3.0
 
 [fetch]
-# "auto" uses SpotiFLAC when it is installed and falls back to the built-in
-# LRCLIB + Deezer client. "spotiflac" or "builtin" force one of them.
+# "auto" uses Mornye when it is installed and falls back to the built-in
+# LRCLIB + Deezer client. "mornye" or "builtin" force one of them. Mornye only
+# answers tags and covers, and only with the utilities.sflx extension configured.
 provider = "auto"
 """
 
@@ -124,8 +125,8 @@ class Rules:
             raise ValueError(f'convert.mp3_quality must be "V0" or "320", got "{self.mp3_quality}"')
         if not 0 <= self.flac_compression <= 8:
             raise ValueError("convert.flac_compression must be between 0 and 8")
-        if self.provider not in {"auto", "spotiflac", "builtin"}:
-            raise ValueError('fetch.provider must be "auto", "spotiflac" or "builtin"')
+        if self.provider not in {"auto", "mornye", "builtin"}:
+            raise ValueError('fetch.provider must be "auto", "mornye" or "builtin"')
         if not self.path_template:
             raise ValueError("paths.template is empty")
 

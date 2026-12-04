@@ -211,6 +211,44 @@ def test_undo_restores_languages_mp3(make_track):
     assert tagmod.TagWriter(p).physical("LYRICS") == layout
 
 
+def test_clean_lyrics_headers_and_repeated_copies():
+    """The downloader's header block and 2-3 copies of the same text collapse to one."""
+    from muz.actions.clean import clean_lyrics_values
+
+    one = "[ar:A]\n[ti:T]\n[00:01.00]rise\n[00:05.00]fall"
+    two = "[ar:A]\n[ti:T]\n[00:01.00]rise\n[00:05.00]fall\n[00:09.00]end"
+    assert clean_lyrics_values([one, two]) == ["[00:01.00]rise\n[00:05.00]fall\n[00:09.00]end"]
+    assert clean_lyrics_values([one]) == ["[00:01.00]rise\n[00:05.00]fall"]
+    assert clean_lyrics_values([one, one]) == ["[00:01.00]rise\n[00:05.00]fall"]
+
+
+def test_clean_lyrics_keeps_a_repeated_chorus():
+    from muz.actions.clean import clean_lyrics_values
+
+    chorus = "\n".join(["[00:01.00]la", "[00:02.00]la", "[00:03.00]la", "[00:04.00]la"])
+    plain = "la\nla\nla\nla"
+    assert clean_lyrics_values([chorus]) == [chorus]  # no header blocks, nothing to merge
+    assert clean_lyrics_values([plain]) == [plain]
+
+
+def test_clean_lyrics_prefers_timed_over_longer_plain():
+    from muz.actions.clean import clean_lyrics_values
+
+    timed = "[00:01.00]one\n[00:05.00]two"
+    plain = "one\ntwo\nthree\nfour\nfive\nsix"
+    assert clean_lyrics_values([plain, timed]) == [timed]
+
+
+def test_clean_action_proposes_lyrics_cleanup(make_track):
+    p = make_track("a.flac", TITLE="t", LYRICS="[ar:Someone]\n[ti:Song]\n[by:x]\n[00:01.00]hello")
+    ctx = ctx_for(make_track.root)
+    proposals = [pr for pr in clean.plan(ctx) if "Lyrics" in pr.title]
+    assert len(proposals) == 1
+    result = planmod.apply(ctx.lib, accept_all(proposals), "clean")
+    assert not result.errors
+    assert tagmod.read(p)[1]["LYRICS"] == ["[00:01.00]hello"]
+
+
 def test_artists_drops_placeholder_names(make_track):
     make_track("a.flac", TITLE="t", ARTIST="A, null, B", ALBUMARTIST="A")
     proposals = artists.plan(ctx_for(make_track.root))

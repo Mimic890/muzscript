@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-# Values some sources (SpotiFLAC, rippers) write into ARTIST/ALBUMARTIST when
-# they know nothing. Splitting must drop them, not promote them to artists.
+# Values downloaders (Mornye, SpotiFLAC and friends) write into ARTIST/ALBUMARTIST
+# when they know nothing. Splitting must drop them, not promote them to artists.
 PLACEHOLDER_NAMES = {"null", "none", "n/a", "na", "nan", "unknown", "undefined", "various artists", "-", "—", "?", ""}
 
 
@@ -58,8 +58,8 @@ def normalize_list(
 ) -> list[str]:
     """Split every value, map aliases to their canonical name, drop duplicates.
 
-    With `drop_placeholders`, junk names that sources like SpotiFLAC write into
-    ARTIST ("null", "Unknown", "-") are dropped instead of becoming artists.
+    With `drop_placeholders`, junk names that downloaders write into ARTIST
+    ("null", "Unknown", "-") are dropped instead of becoming artists.
     """
     amap = _alias_map(aliases or {})
     out: list[str] = []
