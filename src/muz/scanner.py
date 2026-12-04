@@ -75,6 +75,7 @@ class ScanResult:
     artist_folders: int = 0
     album_folders: int = 0
     loose_files: int = 0  # audio files not at <artist>/<album>/<file> depth
+    unreadable_dirs: list[tuple[str, str]] = field(default_factory=list)  # rel, reason
 
 
 def walk(lib: Library) -> tuple[list[tuple[str, int, float]], ScanResult]:
@@ -82,7 +83,15 @@ def walk(lib: Library) -> tuple[list[tuple[str, int, float]], ScanResult]:
     result = ScanResult()
     audio: list[tuple[str, int, float]] = []
     root = str(lib.root)
-    for dirpath, dirnames, filenames in os.walk(root):
+
+    def on_error(exc: OSError) -> None:
+        # A folder the process cannot open is skipped by os.walk without a word;
+        # keep it so --stats can say that part of the library was not looked at.
+        failed = exc.filename or ""
+        rel = os.path.relpath(failed, root) if failed else "."
+        result.unreadable_dirs.append((rel, exc.strerror or str(exc)))
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=on_error):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
         rel_dir = os.path.relpath(dirpath, root)
         depth = 0 if rel_dir == "." else rel_dir.count(os.sep) + 1

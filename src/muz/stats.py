@@ -42,6 +42,7 @@ class Stats:
 
 
 ISSUES = {
+    "unreadable_dirs": "Unreadable folders",
     "unreadable": "Unreadable files",
     "no_albumartist": "No ALBUMARTIST",
     "no_album": "No ALBUM",
@@ -105,6 +106,8 @@ def compute(scan: ScanResult) -> Stats:
             if t.first("ALBUM"):
                 albums.add((aa.casefold(), t.first("ALBUM").casefold()))
     s.formats = dict(sorted(formats.items(), key=lambda kv: -kv[1].count))
+    if scan.unreadable_dirs:
+        issues["unreadable_dirs"] = len(scan.unreadable_dirs)
     s.issues = {k: issues[k] for k in ISSUES if issues[k]}
     s.artists, s.albums = len(artists), len(albums)
     return s

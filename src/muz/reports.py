@@ -90,10 +90,11 @@ def report_genres(ctx: Context) -> None:
 
 def report_missing(ctx: Context, limit: int = 15) -> None:
     by_issue: dict[str, list[str]] = defaultdict(list)
+    reason = {t.rel: t.error for t in ctx.scan.tracks if t.error}
     for t in ctx.scan.tracks:
         for issue in issue_checks(t):
             by_issue[issue].append(t.rel)
-    if not by_issue:
+    if not by_issue and not ctx.scan.unreadable_dirs:
         console.print("[ok]Nothing is missing.[/]")
         return
     for key, label in ISSUES.items():
@@ -103,9 +104,24 @@ def report_missing(ctx: Context, limit: int = 15) -> None:
         table = Table(title=f"{label}: {len(files)}", title_style="warn", title_justify="left", expand=True, show_header=False)
         table.add_column(ratio=1, overflow="fold")
         for rel in files[:limit]:
-            table.add_row(esc(rel))
+            why = reason.get(rel)
+            table.add_row(f"{esc(rel)}  [dim]{(esc(why))}[/]" if why else esc(rel))
         if len(files) > limit:
             table.add_row(f"[dim]... and {len(files) - limit} more[/]")
+        console.print(table)
+    if ctx.scan.unreadable_dirs:
+        table = Table(
+            title=f"Unreadable folders: {len(ctx.scan.unreadable_dirs)}",
+            title_style="warn",
+            title_justify="left",
+            expand=True,
+            show_header=False,
+        )
+        table.add_column(ratio=1, overflow="fold")
+        for rel, why in ctx.scan.unreadable_dirs[:limit]:
+            table.add_row(f"{esc(rel)}  [dim]{esc(why)}[/]")
+        if len(ctx.scan.unreadable_dirs) > limit:
+            table.add_row(f"[dim]... and {len(ctx.scan.unreadable_dirs) - limit} more[/]")
         console.print(table)
 
 
