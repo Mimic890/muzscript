@@ -143,11 +143,9 @@ class Cache:
     def store(self, tracks: list[Track], keep: set[str]) -> None:
         if not self.db:
             return
+        rows = [(t.rel, t.size, t.mtime, CACHE_VERSION, t.to_row()) for t in tracks if not t.error]
         with self.db:
-            self.db.executemany(
-                "INSERT OR REPLACE INTO tracks VALUES (?, ?, ?, ?, ?)",
-                [(t.rel, t.size, t.mtime, CACHE_VERSION, t.to_row()) for t in tracks],
-            )
+            self.db.executemany("INSERT OR REPLACE INTO tracks VALUES (?, ?, ?, ?, ?)", rows)
             existing = {r for (r,) in self.db.execute("SELECT rel FROM tracks")}
             gone = existing - keep
             self.db.executemany("DELETE FROM tracks WHERE rel = ?", [(r,) for r in gone])
@@ -180,10 +178,14 @@ def scan(lib: Library, *, use_cache: bool = True, progress: ProgressFn | None = 
         hit = cached.get(rel)
         if hit and hit[0] == size and hit[1] == mtime:
             try:
-                tracks[i] = Track.from_row(rel, size, mtime, hit[2], lib.root)
-                continue
+                track = Track.from_row(rel, size, mtime, hit[2], lib.root)
             except (KeyError, TypeError, ValueError):
-                pass
+                track = None
+            # A cached read error is not an answer: the permissions may have been
+            # fixed since, so those files are read again.
+            if track is not None and not track.error:
+                tracks[i] = track
+                continue
         todo.append(i)
 
     done = total - len(todo)
