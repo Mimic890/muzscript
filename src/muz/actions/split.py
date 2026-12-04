@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-# Values downloaders (Mornye, SpotiFLAC and friends) write into ARTIST/ALBUMARTIST
-# when they know nothing. Splitting must drop them, not promote them to artists.
+# Values downloaders (SpotiFLAC and friends) write into ARTIST/ALBUMARTIST when
+# they know nothing. Splitting must drop them, not promote them to artists.
 PLACEHOLDER_NAMES = {"null", "none", "n/a", "na", "nan", "unknown", "undefined", "various artists", "-", "—", "?", ""}
 
 

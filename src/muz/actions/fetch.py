@@ -44,6 +44,7 @@ def _query(t: Track, ctx: Context) -> Query:
         album=t.first("ALBUM"),
         duration=t.info.duration,
         isrc=t.first("ISRC"),
+        path=str(t.path),
     )
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -67,10 +68,14 @@ flac_compression = 8
 duration_tolerance = 3.0
 
 [fetch]
-# "auto" uses Mornye when it is installed and falls back to the built-in
-# LRCLIB + Deezer client. "mornye" or "builtin" force one of them. Mornye only
-# answers tags and covers, and only with the utilities.sflx extension configured.
+# "auto" uses MusicBrainz when it can identify a track and the built-in
+# LRCLIB + Deezer client otherwise. "musicbrainz" or "builtin" force one of them.
 provider = "auto"
+# AcoustID key (free at https://acoustid.org/new-application). With it and
+# fpcalc installed, every file is identified by its fingerprint instead of by
+# name, which is what fixes tracks Deezer and MusicBrainz search get wrong.
+# The MUZ_ACOUSTID_KEY environment variable is used when this is empty.
+acoustid_key = ""
 """
 
 
@@ -90,6 +95,7 @@ class Rules:
     flac_compression: int = 8
     duration_tolerance: float = 3.0
     provider: str = "auto"
+    acoustid_key: str = ""
 
     @classmethod
     def from_dict(cls, data: dict) -> Rules:
@@ -116,6 +122,7 @@ class Rules:
             flac_compression=int(convert.get("flac_compression", 8)),
             duration_tolerance=float(dupes.get("duration_tolerance", 3.0)),
             provider=str(fetch.get("provider", "auto")).lower(),
+            acoustid_key=str(fetch.get("acoustid_key", "") or os.environ.get("MUZ_ACOUSTID_KEY", "")).strip(),
         )
         rules.validate()
         return rules
@@ -125,8 +132,8 @@ class Rules:
             raise ValueError(f'convert.mp3_quality must be "V0" or "320", got "{self.mp3_quality}"')
         if not 0 <= self.flac_compression <= 8:
             raise ValueError("convert.flac_compression must be between 0 and 8")
-        if self.provider not in {"auto", "mornye", "builtin"}:
-            raise ValueError('fetch.provider must be "auto", "mornye" or "builtin"')
+        if self.provider not in {"auto", "musicbrainz", "builtin"}:
+            raise ValueError('fetch.provider must be "auto", "musicbrainz" or "builtin"')
         if not self.path_template:
             raise ValueError("paths.template is empty")
 

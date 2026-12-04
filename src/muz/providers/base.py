@@ -22,6 +22,9 @@ class Query:
     album: str = ""
     duration: float = 0.0  # seconds
     isrc: str = ""
+    # Set when the caller has the file itself; AcoustID fingerprints it, which
+    # is what turns a name-based guess into an exact MusicBrainz recording.
+    path: str = ""
 
 
 @dataclass

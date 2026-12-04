@@ -25,11 +25,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
-# Set MORNYE=0 to build a smaller image without Mornye (--fetch then uses the
-# built-in Deezer + LRCLIB client only). Mornye pulls its own GUI/web stack, so
-# the difference is a few hundred megabytes.
-ARG MORNYE=1
-RUN if [ "$MORNYE" = "1" ]; then pip install ".[mornye]"; else pip install .; fi \
+RUN pip install . \
     && rm -rf /app/src /app/build
 
 WORKDIR /music

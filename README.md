@@ -56,7 +56,7 @@ All service files start with a dot, so Navidrome ignores them
 ### Docker (recommended for servers)
 
 Nothing but Docker is installed on the host. The image is based on
-`python:3.14-slim` and includes ffmpeg, fpcalc and Mornye. GitHub Actions
+`python:3.14-slim` and includes ffmpeg and fpcalc. GitHub Actions
 builds it for `linux/amd64` and `linux/arm64` and publishes it as
 `ghcr.io/mimic890/muzscript`:
 
@@ -92,8 +92,6 @@ docker compose -f docker-compose.build.yml build
 docker compose -f docker-compose.build.yml run --rm muz
 ```
 
-Add `MORNYE=0` to `.env` for a smaller image without Mornye (it brings its own
-GUI/web stack, a few hundred megabytes).
 
 The container runs as your user, so moved and converted files keep your
 ownership. A shell alias makes it feel native:
@@ -108,9 +106,9 @@ Needs Python 3.12+ (3.14 recommended), plus `ffmpeg` for `--convert` and
 `fpcalc` (`libchromaprint-tools`) for `--dupes --acoustic`.
 
 ```sh
-pipx install "git+https://github.com/mimic890/muzscript.git#egg=muz[mornye]"
-# or without Mornye:
 pipx install "git+https://github.com/mimic890/muzscript.git"
+# or from PyPI once published:
+pipx install muz
 ```
 
 ## Usage
@@ -136,7 +134,7 @@ rescan and `q` to quit. The layout follows the terminal width.
 | `--genres` | Splits `Rock, Pop` into separate `GENRE` values and merges spellings (`hip hop` → `Hip-Hop`). |
 | `--clean` | Removes junk values (downloader links in `DESCRIPTION` by default), `[ar:] [ti:] [by:]` header lines and repeated copies in embedded lyrics, extra spaces and repeated values. |
 | `--embed` | Embeds `cover.jpg` / `folder.jpg` / ... into tracks without a cover, and `Track.lrc` / `Track.txt` into tracks without lyrics. |
-| `--fetch KINDS` | Fills missing data from the internet: `tags`, `lyrics`, `covers` or `all` (comma-separated). Only empty fields are filled. `tags` and `covers` use Mornye when it is installed and configured, otherwise Deezer; `lyrics` always comes from LRCLIB + Deezer, because Mornye has no lyrics lookup. |
+| `--fetch KINDS` | Fills missing data from the internet: `tags`, `lyrics`, `covers` or `all` (comma-separated). Only empty fields are filled. MusicBrainz answers tags and covers, the built-in LRCLIB + Deezer client answers everything it can, including lyrics. |
 | `--rename` | Moves and renames files to match `paths.template`. Lyrics files travel with their track; when a whole album folder moves, its cover and other files move too, and empty folders are removed. |
 | `--convert MODE` | `auto`: every file that is not MP3/FLAC becomes FLAC if it is lossless (ALAC, WAV...) or MP3 if it is lossy. `mp3`: everything that is not MP3 (FLAC included) becomes MP3. `flac`: lossless files become FLAC. All tags, lyrics and the cover are copied; the original goes to `.muztrash/`. |
 | `--report artists` | All artists with track counts, plus names that look like the same artist (case, punctuation, Cyrillic vs. Latin). |
@@ -214,41 +212,46 @@ mp3_quality = "V0"      # or "320"
 flac_compression = 8
 
 [fetch]
-provider = "auto"       # "mornye" or "builtin"
+provider = "auto"       # "musicbrainz" or "builtin"
+acoustid_key = ""       # or $MUZ_ACOUSTID_KEY
 ```
 
 In file and folder names `/` inside a tag becomes `_`, a leading dot is removed
 (it would hide the entry from Navidrome) and every name is kept within the
 255-byte Linux limit.
 
-## Mornye
+## MusicBrainz and AcoustID
 
-`--fetch tags` and `--fetch covers` can use
-[Mornye](https://github.com/mornyeapp/Mornye-Python) (MIT, package `mornye`) as
-their source: muz asks `AsyncMornye.search()` for a match and
-`get_track_metadata()` for the full record, then fills only the fields that are
-empty. Mornye is called from one file, `src/muz/providers/mornye.py`, and only
-through its public API.
+`--fetch tags` and `--fetch covers` ask MusicBrainz first, because it knows far
+more about small, regional and non-Spotify releases than Deezer does. Everything
+it cannot place - and every lyric, since MusicBrainz has none - comes from the
+built-in LRCLIB + Deezer client, so one run uses both.
 
-Two limits, both Mornye's, not muz's:
+AcoustID makes the match exact instead of a guess: the file is fingerprinted
+with `fpcalc` and the fingerprint is looked up, which returns a MusicBrainz
+recording id directly. It needs a free key
+(<https://acoustid.org/new-application>):
 
-- **Metadata needs an extension.** Mornye's Spotify metadata client is an
-  optional extension (`utilities.sflx`) that has to come from a registry you
-  configure yourself:
+```sh
+export MUZ_ACOUSTID_KEY=xxxxxxxx      # or acoustid_key in .muzrules.toml
+```
 
-  ```sh
-  export MORNYE_REGISTRIES="https://your-registry.example/registry.json"
-  ```
+Without the key (or without `fpcalc`) muz falls back to MusicBrainz search by
+title and artist, which is the same kind of guess Deezer makes but with a bigger
+catalogue.
 
-  Without it every lookup raises and muz quietly falls back to the built-in
-  client, so nothing breaks - it just finds less.
-- **No lyrics.** Mornye fetches lyrics only while downloading a track; there is
-  no API for "give me the lyrics of this file". `--fetch lyrics` therefore
-  always uses the built-in LRCLIB + Deezer client.
+MusicBrainz allows one request per second per IP address. muz keeps to that
+limit, so `--fetch` over a large library is slow on purpose: roughly 1.5 s per
+track, an hour for 2 500. Run it once, not after every download.
 
-If you would rather not deal with extensions at all, set
-`provider = "builtin"` in `.muzrules.toml` and muz uses Deezer for tags and
-covers, LRCLIB for lyrics, with no optional dependency.
+What this source still cannot do:
+
+- It never rewrites `TITLE`, `ARTIST`, `ALBUM` or `TRACKNUMBER` - those are the
+  search input. Wrong names stay wrong.
+- It fills only empty fields, never replaces an existing value.
+- `BPM` comes from Deezer only; underground tracks often have none.
+- Genre from MusicBrainz is whatever the release's tags say (`electronic`,
+  `russian pop`), not a curated list.
 
 ## Development
 

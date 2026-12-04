@@ -238,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
             from muz.providers import get_provider
 
             kinds = fetch.parse_kinds(args.fetch)
-            provider = get_provider(rules.provider)
+            provider = get_provider(rules.provider, rules.acoustid_key)
             console.print(f"[dim]Source: {provider.name}[/]")
             with progress_bar("Looking up") as update:
                 proposals = fetch.plan(ctx, provider, kinds, progress=update)

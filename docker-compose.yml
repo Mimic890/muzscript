@@ -13,5 +13,7 @@ services:
     stdin_open: true
     tty: true
     volumes:
-      # Set MUSIC_DIR in .env, or change the left side to your music folder.
       - ${MUSIC_DIR:-/srv/music}:/music
+    # AcoustID needs a free key; put MUZ_ACOUSTID_KEY=... in the same .env.
+    environment:
+      MUZ_ACOUSTID_KEY: ${MUZ_ACOUSTID_KEY:-}
