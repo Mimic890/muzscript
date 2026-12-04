@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import re
 
+# Values some sources (SpotiFLAC, rippers) write into ARTIST/ALBUMARTIST when
+# they know nothing. Splitting must drop them, not promote them to artists.
+PLACEHOLDER_NAMES = {"null", "none", "n/a", "na", "nan", "unknown", "undefined", "various artists", "-", "—", "?", ""}
+
 
 def _separator_re(separators: list[str]) -> re.Pattern | None:
     seps = sorted({s for s in separators if s}, key=len, reverse=True)
@@ -50,16 +54,24 @@ def normalize_list(
     separators: list[str],
     exceptions: list[str] = (),
     aliases: dict[str, list[str]] | None = None,
+    drop_placeholders: bool = False,
 ) -> list[str]:
-    """Split every value, map aliases to their canonical name, drop duplicates."""
+    """Split every value, map aliases to their canonical name, drop duplicates.
+
+    With `drop_placeholders`, junk names that sources like SpotiFLAC write into
+    ARTIST ("null", "Unknown", "-") are dropped instead of becoming artists.
+    """
     amap = _alias_map(aliases or {})
     out: list[str] = []
     seen: set[str] = set()
     for value in values:
         for part in split_value(value, separators, exceptions):
             part = amap.get(part.casefold(), part)
-            if part.casefold() not in seen:
-                seen.add(part.casefold())
+            key = part.casefold()
+            if drop_placeholders and key.strip(" .") in PLACEHOLDER_NAMES:
+                continue
+            if key not in seen:
+                seen.add(key)
                 out.append(part)
     return out
 

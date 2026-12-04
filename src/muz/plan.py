@@ -130,8 +130,11 @@ def apply(lib: Library, ops: list[Op], action: str, *, progress: ProgressFn | No
             for op in file_ops:
                 if isinstance(op, TagEdit):
                     old = writer.get(op.field)
+                    layout = writer.physical(op.field)
                     writer.set(op.field, op.new)
-                    records.append({"op": "tag", "file": rel, "field": op.field, "old": old, "new": op.new})
+                    records.append(
+                        {"op": "tag", "file": rel, "field": op.field, "old": old, "new": op.new, "layout": layout}
+                    )
                 else:
                     old_pic = writer.cover()
                     old_ref = None
@@ -195,9 +198,25 @@ def undo(lib: Library, target: SessionInfo, *, progress: ProgressFn | None = Non
             if op == "tag":
                 writer = tagmod.TagWriter(lib.abs(rec["file"]))
                 current = writer.get(rec["field"])
-                writer.set(rec["field"], rec["old"])
+                if "layout" in rec:
+                    # Older sessions only kept merged values; restoring those would
+                    # duplicate aliased fields, so use the exact layout when we have it.
+                    now = writer.physical(rec["field"])
+                    writer.restore_field(rec["field"], rec["layout"])
+                    session.record(
+                        {
+                            "op": "tag",
+                            "file": rec["file"],
+                            "field": rec["field"],
+                            "old": current,
+                            "new": rec["old"],
+                            "layout": now,
+                        }
+                    )
+                else:
+                    writer.set(rec["field"], rec["old"])
+                    session.record({"op": "tag", "file": rec["file"], "field": rec["field"], "old": current, "new": rec["old"]})
                 writer.save()
-                session.record({"op": "tag", "file": rec["file"], "field": rec["field"], "old": current, "new": rec["old"]})
             elif op == "cover":
                 writer = tagmod.TagWriter(lib.abs(rec["file"]))
                 current = writer.cover()

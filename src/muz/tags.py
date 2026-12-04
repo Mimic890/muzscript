@@ -196,6 +196,97 @@ def _id3_set(tags: id3.ID3, key: str, values: list[str]) -> None:
             tags.add(id3.TXXX(encoding=enc, desc=desc, text=list(values)))
 
 
+def _id3_phys_read(tags: id3.ID3, key: str) -> dict[str, list[str]]:
+    """Exact ID3 frame layout behind one logical field, e.g. {'USLT:rus:': [...]}."""
+    key = key.upper()
+    out: dict[str, list[str]] = {}
+    if key in ("TRACKNUMBER", "TRACKTOTAL"):
+        frame = tags.get("TRCK")
+        if frame is not None:
+            out["TRCK"] = [str(v) for v in frame.text]
+    elif key in ("DISCNUMBER", "DISCTOTAL"):
+        frame = tags.get("TPOS")
+        if frame is not None:
+            out["TPOS"] = [str(v) for v in frame.text]
+    elif key == "LYRICS":
+        for frame in tags.getall("USLT"):
+            out[f"USLT:{frame.lang}:{frame.desc}"] = [str(frame.text)]
+    elif key in ("COMMENT", "DESCRIPTION"):
+        wanted = "" if key == "COMMENT" else "DESCRIPTION"
+        for frame in tags.getall("COMM"):
+            if (frame.desc or "") == wanted:
+                out[f"COMM:{frame.lang}:{frame.desc}"] = [str(v) for v in frame.text]
+    elif key == "URL":
+        for frame in tags.getall("WXXX"):
+            out[f"WXXX:{frame.desc}"] = [str(frame.url)]
+    elif key == "MUSICBRAINZ_TRACKID":
+        frame = tags.get("UFID:http://musicbrainz.org")
+        if frame is not None:
+            out["UFID:http://musicbrainz.org"] = [frame.data.decode("ascii", "ignore")]
+    elif key in ID3_TEXT:
+        frame = tags.get(ID3_TEXT[key])
+        if frame is not None:
+            out[ID3_TEXT[key]] = [str(v) for v in frame.text]
+    else:
+        desc = TXXX_NAMES.get(key, key)
+        for frame in tags.getall("TXXX"):
+            if frame.desc.upper() == desc.upper():
+                out[f"TXXX:{frame.desc}"] = [str(v) for v in frame.text]
+    return out
+
+
+def _id3_phys_write(tags: id3.ID3, key: str, layout: dict[str, list[str]]) -> None:
+    """Put the frames of one logical field back, keeping language and description."""
+    key = key.upper()
+    enc = id3.Encoding.UTF8
+    if key in ("TRACKNUMBER", "TRACKTOTAL"):
+        tags.delall("TRCK")
+        for values in layout.values():
+            tags.add(id3.TRCK(encoding=enc, text=list(values)))
+    elif key in ("DISCNUMBER", "DISCTOTAL"):
+        tags.delall("TPOS")
+        for values in layout.values():
+            tags.add(id3.TPOS(encoding=enc, text=list(values)))
+    elif key == "LYRICS":
+        tags.delall("USLT")
+        for phys, values in layout.items():
+            _, lang, desc = (phys.split(":", 2) + ["", ""])[:3]
+            if values:
+                tags.add(id3.USLT(encoding=enc, lang=lang or "XXX", desc=desc, text=values[0]))
+    elif key in ("COMMENT", "DESCRIPTION"):
+        wanted = "" if key == "COMMENT" else "DESCRIPTION"
+        for frame in list(tags.getall("COMM")):
+            if (frame.desc or "") == wanted:
+                tags.delall(frame.HashKey)
+        for phys, values in layout.items():
+            _, lang, desc = (phys.split(":", 2) + ["", ""])[:3]
+            if values:
+                tags.add(id3.COMM(encoding=enc, lang=lang or "XXX", desc=desc, text=list(values)))
+    elif key == "URL":
+        tags.delall("WXXX")
+        for phys, values in layout.items():
+            if values:
+                tags.add(id3.WXXX(encoding=enc, desc=phys.partition(":")[2], url=values[0]))
+    elif key == "MUSICBRAINZ_TRACKID":
+        tags.delall("UFID:http://musicbrainz.org")
+        for values in layout.values():
+            if values:
+                tags.add(id3.UFID(owner="http://musicbrainz.org", data=values[0].encode("ascii", "ignore")))
+    elif key in ID3_TEXT:
+        tags.delall(ID3_TEXT[key])
+        for values in layout.values():
+            if values:
+                tags.add(getattr(id3, ID3_TEXT[key])(encoding=enc, text=list(values)))
+    else:
+        desc = TXXX_NAMES.get(key, key)
+        for frame in list(tags.getall("TXXX")):
+            if frame.desc.upper() == desc.upper():
+                tags.delall(frame.HashKey)
+        for phys, values in layout.items():
+            if values:
+                tags.add(id3.TXXX(encoding=enc, desc=phys.partition(":")[2] or desc, text=list(values)))
+
+
 def _id3_cover(tags: id3.ID3 | None) -> Picture | None:
     if not tags:
         return None
@@ -270,6 +361,16 @@ def _mp4_cover(audio: MP4) -> Picture | None:
 # --------------------------------------------------------------------------
 
 VORBIS_ALIASES = {"UNSYNCEDLYRICS": "LYRICS", "YEAR": "DATE", "LABEL": "ORGANIZATION", "TOTALTRACKS": "TRACKTOTAL", "TOTALDISCS": "DISCTOTAL"}
+
+
+def _vorbis_group(key: str) -> set[str]:
+    """Every lower-case Vorbis key that one logical field can live in."""
+    key = key.upper()
+    group = {key.lower()}
+    for alias, canonical in VORBIS_ALIASES.items():
+        if canonical == key:
+            group.add(alias.lower())
+    return group
 
 
 def _vorbis_read(comments) -> Tags:
@@ -495,6 +596,33 @@ class TagWriter:
 
     def get(self, key: str) -> list[str]:
         return list(self.read().get(key.upper(), []))
+
+    def physical(self, key: str) -> dict[str, list[str]]:
+        """Exact on-disk layout behind one logical field (history/undo uses this).
+
+        Read merges aliases (LYRICS + UNSYNCEDLYRICS, TOTALTRACKS + TRACKTOTAL,
+        USLT frames with different languages), so restoring the merged values
+        would lose the layout and duplicate text. Undo restores this instead.
+        """
+        key = key.upper()
+        if self.kind == ".flac":
+            tags = self._audio.tags or {}
+            return {k: list(tags[k]) for k in sorted(_vorbis_group(key)) if k in tags}
+        return _id3_phys_read(self._audio.tags, key)
+
+    def restore_field(self, key: str, layout: dict[str, list[str]]) -> None:
+        """Put one field back exactly as `physical()` saw it; nothing is saved."""
+        key = key.upper()
+        if self.kind == ".flac":
+            tags = self._audio.tags
+            for k in _vorbis_group(key):
+                if k in tags:
+                    del tags[k]
+            for k, values in layout.items():
+                if values:
+                    tags[k] = list(values)
+        else:
+            _id3_phys_write(self._audio.tags, key, layout)
 
     def set(self, key: str, values: list[str]) -> None:
         key = key.upper()

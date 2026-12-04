@@ -162,18 +162,24 @@ def similarity(a: list[int], b: list[int], max_offset: int = 20) -> float:
 
 
 def split_acoustic(group: list[Track], threshold: float = 0.85) -> list[list[Track]]:
+    """Cluster tracks by sound; a track whose fingerprint cannot be read stays alone.
+
+    Treating a missing fingerprint as "same as the first one" would merge real
+    different recordings, and --apply --auto would then trash them.
+    """
     prints = {t.rel: fingerprint(t) for t in group}
-    clusters: list[list[Track]] = []
+    clusters: list[tuple[list[int], list[Track]]] = []
     for t in group:
         fp = prints[t.rel]
-        for cluster in clusters:
-            ref = prints[cluster[0].rel]
-            if fp is None or ref is None or similarity(fp, ref) >= threshold:
+        if fp is None:
+            continue
+        for ref, cluster in clusters:
+            if similarity(fp, ref) >= threshold:
                 cluster.append(t)
                 break
         else:
-            clusters.append([t])
-    return [c for c in clusters if len(c) > 1]
+            clusters.append((fp, [t]))
+    return [cluster for _ref, cluster in clusters if len(cluster) > 1]
 
 
 # ---------------------------------------------------------------- finding

@@ -11,6 +11,7 @@ import pytest
 from muz import tags as tagmod
 
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+needs_fpcalc = pytest.mark.skipif(shutil.which("fpcalc") is None, reason="fpcalc (libchromaprint-tools) not installed")
 
 ENCODERS = {
     ".flac": ["-c:a", "flac"],

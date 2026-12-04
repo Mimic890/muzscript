@@ -31,7 +31,9 @@ def _plan_pair(ctx: Context, single: str, multi: str) -> list[Proposal]:
         if not base and not existing:
             continue
         source = existing or base
-        new = normalize_list(source, r.artist_separators, r.artist_exceptions, r.artist_aliases)
+        new = normalize_list(
+            source, r.artist_separators, r.artist_exceptions, r.artist_aliases, drop_placeholders=True
+        )
         if existing:
             if new != existing:
                 groups[(multi, tuple(base), tuple(existing), tuple(new))].append(t)

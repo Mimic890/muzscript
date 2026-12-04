@@ -8,7 +8,7 @@ from muz.config import load_rules
 from muz.history import list_sessions
 from muz.library import Library
 from muz.scanner import scan
-from tests.conftest import PNG, needs_ffmpeg
+from tests.conftest import PNG, needs_ffmpeg, needs_fpcalc
 
 pytestmark = needs_ffmpeg
 
@@ -147,12 +147,86 @@ def test_dupes_exact_tags_and_trash(make_track):
     assert (make_track.root / "A/L/01.flac").is_file()
 
 
+@needs_fpcalc
 def test_dupes_acoustic_split(make_track):
     make_track("a.flac", seed=440, TITLE="Song", ARTIST="A")
     make_track("b.mp3", seed=440, TITLE="Song", ARTIST="A")
     make_track("c.mp3", seed=3000, TITLE="Song", ARTIST="A")  # same tags, other sound
     groups = dupes.find(ctx_for(make_track.root), acoustic=True)
     assert [sorted(t.rel for t in g.tracks) for g in groups] == [["a.flac", "b.mp3"]]
+
+
+def test_acoustic_never_merges_unreadable(make_track, monkeypatch):
+    make_track("a.flac", seed=440, TITLE="Song", ARTIST="A")
+    make_track("b.mp3", seed=440, TITLE="Song", ARTIST="A")
+    ctx = ctx_for(make_track.root)
+    tracks = ctx.scan.tracks
+    # b.mp3 cannot be fingerprinted (unsupported codec, broken file...): it must
+    # stay out of the group instead of being paired with a.flac.
+    monkeypatch.setattr(dupes, "fingerprint", lambda t: None if t.rel.endswith(".mp3") else [0x1234] * 100)
+    assert dupes.split_acoustic(tracks) == []
+
+
+def test_undo_restores_alias_layout_flac(make_track):
+    p = make_track("a.flac", TITLE="t", LYRICS="one\ntwo", UNSYNCEDLYRICS="one\ntwo", TOTALTRACKS="12")
+    writer = tagmod.TagWriter(p)
+    assert writer.physical("LYRICS") == {"lyrics": ["one\ntwo"], "unsyncedlyrics": ["one\ntwo"]}
+    before = {field: writer.physical(field) for field in ("LYRICS", "TRACKTOTAL")}
+
+    ctx = ctx_for(make_track.root)
+    ops = [
+        planmod.TagEdit("a.flac", "LYRICS", ["one\ntwo", "one\ntwo"], ["one two"], "clean"),
+        planmod.TagEdit("a.flac", "TRACKTOTAL", ["12"], ["13"], "clean"),
+    ]
+    result = planmod.apply(ctx.lib, ops, "clean")
+    assert not result.errors
+    assert result.session is not None
+
+    undo = planmod.undo(ctx.lib, result.session)
+    assert not undo.errors
+    writer = tagmod.TagWriter(p)
+    for field, layout in before.items():
+        assert writer.physical(field) == layout
+
+
+def test_undo_restores_languages_mp3(make_track):
+    from mutagen.id3 import USLT
+    from mutagen.mp3 import MP3
+
+    p = make_track("a.mp3", TITLE="t")
+    audio = MP3(p)
+    audio.tags.add(USLT(encoding=3, lang="rus", desc="", text="текст"))
+    audio.tags.add(USLT(encoding=3, lang="eng", desc="", text="text"))
+    audio.save()
+
+    ctx = ctx_for(make_track.root)
+    writer = tagmod.TagWriter(p)
+    layout = writer.physical("LYRICS")
+    assert sorted(layout) == ["USLT:eng:", "USLT:rus:"]
+
+    result = planmod.apply(ctx.lib, [planmod.TagEdit("a.mp3", "LYRICS", ["текст", "text"], ["текст"], "clean")], "clean")
+    assert not result.errors
+    assert result.session is not None
+    planmod.undo(ctx.lib, result.session)
+    assert tagmod.TagWriter(p).physical("LYRICS") == layout
+
+
+def test_artists_drops_placeholder_names(make_track):
+    make_track("a.flac", TITLE="t", ARTIST="A, null, B", ALBUMARTIST="A")
+    proposals = artists.plan(ctx_for(make_track.root))
+    assert proposals[0].suggested == ["A", "B"]
+
+
+def test_undo_removes_new_txxx_field_mp3(make_track):
+    """ARTISTS on MP3 lives in a TXXX frame; undo must delete a frame it created."""
+    p = make_track("a.mp3", TITLE="t", ARTIST="X, Y")
+    ctx = ctx_for(make_track.root)
+    result = planmod.apply(ctx.lib, accept_all(artists.plan(ctx)), "split-artists")
+    assert not result.errors
+    assert tagmod.TagWriter(p).physical("ARTISTS") == {"TXXX:ARTISTS": ["X", "Y"]}
+    assert result.session is not None
+    planmod.undo(ctx.lib, result.session)
+    assert tagmod.TagWriter(p).physical("ARTISTS") == {}
 
 
 def test_convert_keeps_tags_and_cover(make_track):
