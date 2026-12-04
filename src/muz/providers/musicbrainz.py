@@ -143,10 +143,13 @@ class MusicBrainzProvider:
         )
         if data and data.get("status") == "error":
             # A wrong key would otherwise fail every track in the run: say it once
-            # and carry on with the name-based search.
+            # and carry on with the name-based search. Lookups run in several
+            # threads, so the flag is set under the lock to keep it to one line.
             message = (data.get("error") or {}).get("message") or "request failed"
-            self._acoustid_off = True
-            self.warnings.append(f"AcoustID rejected the key ({message}); matching by name instead")
+            with self._lock:
+                if not self._acoustid_off:
+                    self._acoustid_off = True
+                    self.warnings.append(f"AcoustID rejected the key ({message}); matching by name instead")
             return ""
         if not data or data.get("status") != "ok":
             return ""
