@@ -20,7 +20,7 @@ from muz import tags as tagmod
 from muz.formats import AUDIO_EXTS, FOREIGN_AUDIO_EXTS, WRITABLE_EXTS
 from muz.library import Library
 
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 
 
 @dataclass

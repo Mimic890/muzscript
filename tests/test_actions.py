@@ -61,6 +61,32 @@ def test_genres(make_track):
     assert tagmod.read(p)[1]["GENRE"] == ["Rock", "Hip-Hop"]
 
 
+def test_genres_split_bare_slash_and_semicolon(make_track):
+    # Downloaders write both forms; neither is one genre.
+    make_track("X/a.flac", TITLE="t1", GENRE=["Rap/Hip Hop"])
+    make_track("X/b.flac", TITLE="t2", GENRE=["Techno; House"])
+    make_track("X/c.flac", TITLE="t3", GENRE=["Films/Games"])
+    proposed = {tuple(p.suggested) for p in genres.plan(ctx_for(make_track.root))}
+    assert ("Rap", "Hip-Hop") in proposed
+    assert ("Techno", "House") in proposed
+    assert ("Soundtrack",) in proposed
+
+
+def test_clean_rewrites_id3v23_as_v24(make_track):
+    from mutagen.id3 import ID3
+
+    p = make_track("X/a.mp3", TITLE="t", ARTIST="A")
+    ID3(p).save(p, v2_version=3)  # v2.3 cannot hold multi-valued ARTISTS
+    assert tagmod.read(p)[0].id3_version == 3
+    ctx = ctx_for(make_track.root)
+    proposals = clean.plan(ctx)
+    assert any("ID3v2.3" in prop.title for prop in proposals)
+    result = planmod.apply(ctx.lib, accept_all(proposals), "clean")
+    assert not result.errors
+    assert tagmod.read(p)[0].id3_version == 4
+    assert tagmod.read(p)[1]["TITLE"] == ["t"]
+
+
 def test_clean(make_track):
     p = make_track(
         "a.mp3",

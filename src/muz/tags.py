@@ -49,6 +49,8 @@ class AudioInfo:
     lossless: bool = False
     # FLAC stores the MD5 of the decoded audio in STREAMINFO; it survives retagging.
     audio_md5: str = ""
+    # ID3 minor version (3 for v2.3, 4 for v2.4); 0 when there is no ID3 tag.
+    id3_version: int = 0
 
 
 # --------------------------------------------------------------------------
@@ -483,6 +485,12 @@ def _info(path: Path, audio) -> AudioInfo:
     md5 = ""
     if isinstance(audio, FLAC) and info.md5_signature:
         md5 = f"{info.md5_signature:032x}"
+    id3v = 0
+    if isinstance(getattr(audio, "tags", None), id3.ID3):
+        try:
+            id3v = int(audio.tags.version[1])
+        except (IndexError, TypeError):
+            id3v = 0
     return AudioInfo(
         codec=codec,
         duration=float(getattr(info, "length", 0.0) or 0.0),
@@ -492,6 +500,7 @@ def _info(path: Path, audio) -> AudioInfo:
         channels=int(getattr(info, "channels", 0) or 0),
         lossless=lossless,
         audio_md5=md5,
+        id3_version=id3v,
     )
 
 

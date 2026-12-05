@@ -6,7 +6,7 @@ import re
 from collections import defaultdict
 
 from muz.actions import Context
-from muz.plan import TagEdit
+from muz.plan import TagEdit, Touch
 from muz.ui.review import Proposal
 
 # [ar:Artist], [ti:Title], [by:someone] ... but not [offset:], which shifts timing.
@@ -95,8 +95,12 @@ def plan(ctx: Context) -> list[Proposal]:
     junk_groups: dict[tuple, list[str]] = defaultdict(list)
     lyrics_edits: list[TagEdit] = []
     tidy_edits: list[TagEdit] = []
+    old_id3: list[str] = []
 
     for t in ctx.writable():
+        # ID3v2.3 cannot hold multi-valued ARTISTS, so it is always rewritten as v2.4.
+        if t.info.id3_version and t.info.id3_version < 4:
+            old_id3.append(t.rel)
         for field in r.junk_fields:
             values = t.tags.get(field, [])
             cleaned = remove_junk(values, r.junk)
@@ -149,4 +153,17 @@ def plan(ctx: Context) -> list[Proposal]:
                 editable=False,
             )
         )
+    if old_id3:
+        old_id3 = sorted(old_id3)
+        proposals.append(
+            Proposal(
+                title="MP3 tags: ID3v2.3 → ID3v2.4",
+                current=[("ID3", "v2.3, no multi-valued ARTISTS")],
+                suggested=["v2.4"],
+                files=old_id3,
+                build=lambda _values, files=old_id3: [Touch(rel, "id3-upgrade") for rel in files],
+                editable=False,
+            )
+        )
     return proposals
+

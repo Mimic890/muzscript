@@ -55,7 +55,15 @@ class Convert:
     reason: str = ""
 
 
-Op = TagEdit | CoverEdit | Move | Trash | Convert
+@dataclass
+class Touch:
+    """Rewrite a file's tags unchanged: upgrades ID3v2.3 to v2.4, nothing else."""
+
+    rel: str
+    reason: str = ""
+
+
+Op = TagEdit | CoverEdit | Move | Trash | Convert | Touch
 
 
 @dataclass
@@ -79,7 +87,7 @@ def summarize(ops: list[Op]) -> str:
     kinds: dict[str, int] = {}
     for op in ops:
         kinds[type(op).__name__] = kinds.get(type(op).__name__, 0) + 1
-    labels = {"TagEdit": "tag edits", "CoverEdit": "covers", "Move": "moves", "Trash": "to trash", "Convert": "conversions"}
+    labels = {"TagEdit": "tag edits", "CoverEdit": "covers", "Move": "moves", "Trash": "to trash", "Convert": "conversions", "Touch": "rewrites"}
     parts = [f"{n} {labels[k]}" for k, n in kinds.items()]
     return f"{', '.join(parts)} in {_files_touched(ops)} files"
 
@@ -109,7 +117,7 @@ def apply(lib: Library, ops: list[Op], action: str, *, progress: ProgressFn | No
     per_file: dict[str, list[Op]] = {}
     others: list[Op] = []
     for op in ops:
-        if isinstance(op, (TagEdit, CoverEdit)):
+        if isinstance(op, (TagEdit, CoverEdit, Touch)):
             per_file.setdefault(op.rel, []).append(op)
         else:
             others.append(op)
@@ -135,6 +143,8 @@ def apply(lib: Library, ops: list[Op], action: str, *, progress: ProgressFn | No
                     records.append(
                         {"op": "tag", "file": rel, "field": op.field, "old": old, "new": op.new, "layout": layout}
                     )
+                elif isinstance(op, Touch):
+                    records.append({"op": "touch", "file": rel, "reason": op.reason})
                 else:
                     old_pic = writer.cover()
                     old_ref = None

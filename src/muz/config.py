@@ -30,12 +30,16 @@ exceptions = [
 # "Eldzhey" = ["Allj", "Элджей"]
 
 [genres]
-separators = [", ", "; ", " / "]
+# A single GENRE value is split on these. Bare "/" and ";" are included because
+# downloaders write "Rap/Hip Hop" and "Techno; House"; genres rarely contain a
+# genuine slash, unlike artist names (AC/DC).
+separators = [", ", "; ", " / ", "/", ";"]
 
 [genres.aliases]
 # "Canonical genre" = ["variant", ...]
-"Hip-Hop" = ["hip hop", "hiphop"]
+"Hip-Hop" = ["hip hop", "hiphop", "hip-hop/rap", "rap/hip hop"]
 "R&B" = ["rnb", "r'n'b"]
+"Soundtrack" = ["films", "games", "film score", "film scores", "films/games"]
 
 [clean]
 # Tag values containing any of these strings are removed.
