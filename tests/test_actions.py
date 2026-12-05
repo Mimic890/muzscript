@@ -399,3 +399,46 @@ def test_fetch_fills_only_missing(make_track, monkeypatch):
     tags = tagmod.read(p)[1]
     assert tags["GENRE"] == ["Rock"]  # not overwritten
     assert tags["DATE"] == ["2020-01-01"] and tags["LYRICS"] == ["[00:01.00]hi"]
+
+
+def test_fetch_genres_trusts_only_confident_matches(make_track):
+    from muz.actions import fetch
+    from muz.providers.base import Found
+
+    sure = make_track("X/sure.flac", TITLE="One", ARTIST="A")
+    unsure = make_track("X/unsure.flac", TITLE="Two", ARTIST="B")
+
+    class Fake:
+        name = "fake"
+
+        def lookup(self, query, want):
+            assert want == {"genres"}
+            if query.title == "One":
+                return Found(tags={"GENRE": ["Rock"]}, source="fake", confidence="title+duration", matched="A - One")
+            # Same title, different length: a re-release or a remix, not a fact.
+            return Found(tags={"GENRE": ["Pop"]}, source="fake", confidence="title", matched="B - Two")
+
+    ctx = ctx_for(make_track.root)
+    report: dict = {}
+    proposals = fetch.plan(ctx, Fake(), {"genres"}, report=report)
+    result = planmod.apply(ctx.lib, accept_all(proposals), "fetch-genres")
+    assert not result.errors
+    assert tagmod.read(sure)[1]["GENRE"] == ["Rock"]
+    assert "GENRE" not in tagmod.read(unsure)[1]
+    assert [rel for rel, *_ in report["filled"]] == ["X/sure.flac"]
+    assert [rel for rel, *_ in report["skipped"]] == ["X/unsure.flac"]
+
+
+def test_fetch_report_markdown(tmp_path):
+    from muz.actions import fetch
+
+    out = tmp_path / "r" / "report.md"
+    fetch.write_report(
+        out,
+        {"filled": [("X/a.flac", ["Rock"], "title+duration", "A - One (200s)")],
+         "skipped": [("X/b.flac", "not found", "", "")]},
+        {"genres"},
+    )
+    text = out.read_text(encoding="utf-8")
+    assert "Filled: 1" in text and "Left alone: 1" in text
+    assert "X/a.flac" in text and "not found" in text

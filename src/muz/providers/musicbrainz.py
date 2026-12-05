@@ -44,6 +44,14 @@ class Candidate:
     score: float = 0.0
     recording: dict = field(default_factory=dict)
     release: dict = field(default_factory=dict)
+    confidence: str = ""
+
+
+def _describe(recording: dict) -> str:
+    title = str(recording.get("title") or "")
+    artists = ", ".join(str(c.get("name") or "") for c in recording.get("artist-credit") or [])
+    length = int(recording.get("length") or 0)
+    return f"{artists} - {title}" + (f" ({length // 1000}s)" if length else "")
 
 
 def _tokens(text: str) -> set[str]:
@@ -123,13 +131,13 @@ class MusicBrainzProvider:
         except (OSError, subprocess.SubprocessError, ValueError, KeyError):
             return None
 
-    def _acoustid_recording(self, query: Query) -> str:
-        """MusicBrainz recording id from the file's own fingerprint, or ''."""
+    def _acoustid_recordings(self, query: Query) -> list[tuple[str, float]]:
+        """MusicBrainz recording ids from the file's own fingerprint, best first."""
         if self._acoustid_off or not self.acoustid_key or not (query.path and Path(query.path).is_file()):
-            return ""
+            return []
         print_ = self._fingerprint(Path(query.path))
         if not print_:
-            return ""
+            return []
         duration, fingerprint = print_
         data = self._json(
             ACOUSTID_API,
@@ -150,16 +158,19 @@ class MusicBrainzProvider:
                 if not self._acoustid_off:
                     self._acoustid_off = True
                     self.warnings.append(f"AcoustID rejected the key ({message}); matching by name instead")
-            return ""
+            return []
         if not data or data.get("status") != "ok":
-            return ""
-        best = (0.0, "")
+            return []
+        found: list[tuple[str, float]] = []
         for result in data.get("results", []):
             score = float(result.get("score") or 0)
+            if score < 0.5:
+                continue
             for recording in result.get("recordings") or []:
-                if score > best[0] and recording.get("id"):
-                    best = (score, str(recording["id"]))
-        return best[1] if best[0] >= 0.5 else ""
+                if recording.get("id"):
+                    found.append((str(recording["id"]), score))
+        found.sort(key=lambda item: -item[1])
+        return found
 
     # ----------------------------------------------------------------- mb
 
@@ -206,20 +217,48 @@ class MusicBrainzProvider:
                     return release
         return releases[0]
 
+    def _verdict(self, query: Query, recording: dict) -> str:
+        """How much the recording can be trusted to be the track we hold.
+
+        A name search that agrees on the title and the artist but not on the
+        length is a re-release, a remix or a live version - usable, but it must
+        not be presented as a fact.
+        """
+        title_ok = _tokens(query.title) and _tokens(query.title) == _tokens(str(recording.get("title") or ""))
+        if not title_ok:
+            return ""
+        credits = " ".join(str(c.get("name") or "") for c in recording.get("artist-credit") or [])
+        artist_ok = bool(query.artist) and _tokens(query.artist) <= _tokens(credits)
+        if not artist_ok:
+            return ""
+        length = int(recording.get("length") or 0)
+        if query.duration and length:
+            if abs(length - int(query.duration * 1000)) <= DURATION_TOLERANCE_MS:
+                return "title+duration"
+            return "title"
+        return "title"
+
     def _match(self, query: Query) -> Candidate | None:
-        recording: dict | None = None
-        recording_id = self._acoustid_recording(query)
-        if recording_id:
-            recording = self._by_id(recording_id)
-        if recording is None:
-            found = self._search(query)
-            if not found:
-                return None
-            best = max(found, key=lambda r: self._score(query, r))
-            if self._score(query, best) < 3:
-                return None
-            recording = best
-        return Candidate(recording=recording, release=self._release(recording, query))
+        ids = self._acoustid_recordings(query)
+        if ids:
+            for recording_id, _ in ids:
+                candidate = self._by_id(recording_id)
+                if candidate is not None:
+                    return Candidate(
+                        recording=candidate,
+                        release=self._release(candidate, query),
+                        confidence="fingerprint",
+                    )
+        found = self._search(query)
+        if not found:
+            return None
+        best = max(found, key=lambda r: self._score(query, r))
+        if self._score(query, best) < 3:
+            return None
+        verdict = self._verdict(query, best)
+        if not verdict:
+            return None
+        return Candidate(recording=best, release=self._release(best, query), confidence=verdict)
 
     # ------------------------------------------------------------- output
 
@@ -276,7 +315,9 @@ class MusicBrainzProvider:
             candidate = None
 
         if candidate is not None:
-            if "tags" in want:
+            found.confidence = candidate.confidence
+            found.matched = _describe(candidate.recording)
+            if "tags" in want or "genres" in want:
                 release_details: dict = {}
                 release_id = (candidate.release or {}).get("id")
                 if release_id:

@@ -68,6 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
     o.add_argument("-y", "--yes", action="store_true", help="answer yes to the final [Y/n] confirmation")
     o.add_argument("--acoustic", action="store_true", help="with --dupes: verify by sound using fpcalc")
     o.add_argument("--no-cache", action="store_true", help="re-read every file instead of using .muzcache.db")
+    o.add_argument("--fetch-report", metavar="PATH", help="with --fetch: write a markdown list of what was filled and what was left alone")
     o.add_argument("--no-menu", action="store_true", help="with no action: print the statistics instead of the menu")
     o.add_argument(
         "--only",
@@ -367,9 +368,14 @@ def main(argv: list[str] | None = None) -> int:
             kinds = fetch.parse_kinds(args.fetch)
             provider = get_provider(rules.provider, rules.acoustid_key)
             console.print(f"[dim]Source: {provider.name}[/]")
+            report: dict = {}
             with progress_bar("Looking up") as update:
-                proposals = fetch.plan(ctx, provider, kinds, progress=update)
-            return run_proposals(ctx, proposals, "Fetch", f"fetch-{'-'.join(sorted(kinds))}", args)
+                proposals = fetch.plan(ctx, provider, kinds, progress=update, report=report)
+            code = run_proposals(ctx, proposals, "Fetch", f"fetch-{'-'.join(sorted(kinds))}", args)
+            if args.fetch_report:
+                fetch.write_report(args.fetch_report, report, kinds)
+                console.print(f"[dim]Report: {esc(args.fetch_report)} ({len(report.get('skipped', []))} left alone)[/]")
+            return code
     except (ValueError, RuntimeError) as exc:
         console.print(f"[err]{esc(str(exc))}[/]")
         return 2

@@ -35,6 +35,15 @@ def provider(monkeypatch):
     return p
 
 
+def test_verdict_needs_title_and_artist(provider):
+    rec = {"title": "Faded", "length": 212000, "artist-credit": [{"name": "Alan Walker"}]}
+    assert provider._verdict(Query(title="Faded", artist="Alan Walker", duration=212.0), rec) == "title+duration"
+    # 30 seconds longer: a remix or an extended version, usable but not a fact.
+    assert provider._verdict(Query(title="Faded", artist="Alan Walker", duration=182.0), rec) == "title"
+    assert provider._verdict(Query(title="Faded (Remix)", artist="Alan Walker", duration=212.0), rec) == ""
+    assert provider._verdict(Query(title="Faded", artist="Someone Else", duration=212.0), rec) == ""
+
+
 def fake_json(monkeypatch, provider, responses: dict):
     calls = []
 
@@ -121,7 +130,7 @@ def test_acoustid_identifies_by_fingerprint(monkeypatch, provider, tmp_path):
 def test_acoustid_is_skipped_without_key(provider, monkeypatch):
     monkeypatch.setattr(provider, "_fingerprint", lambda path: (212, "AQADt"))
     monkeypatch.setattr(provider, "_json", lambda *a, **k: pytest.fail("no request expected"))
-    assert provider._acoustid_recording(Query(title="t", artist="a", path="/music/a.flac")) == ""
+    assert provider._acoustid_recordings(Query(title="t", artist="a", path="/music/a.flac")) == []
 
 
 def test_tags_prefer_the_matching_release(provider):
@@ -160,10 +169,10 @@ def test_bad_acoustid_key_warns_once_and_falls_back(monkeypatch, provider, tmp_p
             else {"recordings": [RECORDING]}
         ),
     )
-    assert provider._acoustid_recording(Query(title="", artist="", path=str(audio))) == ""
+    assert provider._acoustid_recordings(Query(title="", artist="", path=str(audio))) == []
     assert provider.warnings and "invalid API key" in provider.warnings[0]
     # The key is switched off, so the next file does not ask again.
-    assert provider._acoustid_recording(Query(title="", artist="", path=str(audio))) == ""
+    assert provider._acoustid_recordings(Query(title="", artist="", path=str(audio))) == []
     assert len(provider.warnings) == 1
 
 

@@ -68,6 +68,8 @@ junk = [
 "EDM" = ["Edm"]
 "Russian Rap" = ["Rusrap"]
 "Synth-Pop" = ["Synthpop"]
+"Techno" = ["Техно"]
+"House" = ["Хаус"]
 
 [clean]
 # Tag values containing any of these strings are removed.

@@ -33,6 +33,11 @@ class Found:
     lyrics: str = ""
     cover_url: str = ""
     source: str = ""
+    # How sure the source is that it found THIS track: "fingerprint" (identified
+    # by sound), "title+duration", "title", or "" when nothing matched.
+    confidence: str = ""
+    # What the source matched, so a wrong guess can be recognised in a report.
+    matched: str = ""
 
 
 class Provider(Protocol):

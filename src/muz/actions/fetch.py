@@ -19,7 +19,7 @@ from muz.tags import Picture
 from muz.ui.console import console, esc
 from muz.ui.review import Proposal
 
-KINDS = ("tags", "lyrics", "covers")
+KINDS = ("tags", "lyrics", "covers", "genres")
 FETCH_FIELDS = (
     "GENRE", "DATE", "ISRC", "ORGANIZATION", "COMPOSER", "LYRICIST", "COPYRIGHT",
     "BPM", "TRACKTOTAL", "DISCTOTAL", "BARCODE", "RELEASETYPE",
@@ -36,6 +36,46 @@ def parse_kinds(raw: str) -> set[str]:
     return kinds
 
 
+def write_report(path, report: dict, kinds: set[str]) -> None:
+    """Markdown list of what was filled and what was left alone, with reasons."""
+    from collections import Counter
+    from pathlib import Path
+
+    filled = report.get("filled", [])
+    skipped = report.get("skipped", [])
+    lines = ["# --fetch report", ""]
+    lines.append(f"Kinds: {', '.join(sorted(kinds))}")
+    lines.append(f"Filled: {len(filled)} tracks")
+    lines.append(f"Left alone: {len(skipped)} tracks")
+    lines.append("")
+    reasons = Counter(reason for _, reason, _, _ in skipped)
+    if reasons:
+        lines.append("## Why the rest was left alone")
+        lines.append("")
+        for reason, n in reasons.most_common():
+            lines.append(f"- {n}: {reason}")
+        lines.append("")
+    if filled:
+        lines.append("## Filled")
+        lines.append("")
+        lines.append("| file | new values | how the track was identified | matched |")
+        lines.append("|---|---|---|---|")
+        for rel, values, confidence, matched in sorted(filled):
+            lines.append(f"| {rel} | {', '.join(values)} | {confidence} | {matched} |")
+        lines.append("")
+    if skipped:
+        lines.append("## Left alone")
+        lines.append("")
+        lines.append("| file | reason | source matched | source genre |")
+        lines.append("|---|---|---|---|")
+        for rel, reason, matched, values in sorted(skipped):
+            lines.append(f"| {rel} | {reason} | {matched or '—'} | {values or '—'} |")
+        lines.append("")
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines), encoding="utf-8")
+
+
 def _query(t: Track, ctx: Context) -> Query:
     artists = t.tags.get("ARTISTS") or t.tags.get("ARTIST") or t.tags.get("ALBUMARTIST") or [""]
     parts = split_value(artists[0], ctx.rules.artist_separators, ctx.rules.artist_exceptions)
@@ -49,13 +89,19 @@ def _query(t: Track, ctx: Context) -> Query:
     )
 
 
-def plan(ctx: Context, provider: Provider, kinds: set[str], progress=None) -> list[Proposal]:
+def plan(
+    ctx: Context, provider: Provider, kinds: set[str], progress=None, report: dict | None = None
+) -> list[Proposal]:
     jobs: list[tuple[Track, Query, set[str]]] = []
     for t in ctx.writable():
         query = _query(t, ctx)
         if not query.title or not query.artist:
+            if report is not None and "genres" in kinds:
+                report.setdefault("skipped", []).append((t.rel, "no title or artist tag", "", ""))
             continue
         want = set()
+        if "genres" in kinds and not t.tags.get("GENRE"):
+            want.add("genres")
         if "tags" in kinds and any(not t.tags.get(f) for f in FETCH_FIELDS):
             want.add("tags")
         if "lyrics" in kinds and not t.tags.get("LYRICS"):
@@ -79,6 +125,9 @@ def plan(ctx: Context, provider: Provider, kinds: set[str], progress=None) -> li
     tag_groups: dict[tuple[str, tuple], list[str]] = defaultdict(list)
     lyrics_edits: list[TagEdit] = []
     cover_groups: dict[str, list[str]] = defaultdict(list)
+    if report is not None:
+        report.setdefault("filled", [])
+        report.setdefault("skipped", [])
     for warning in getattr(provider, "warnings", []):
         console.print(f"[warn]{esc(warning)}[/]")
     for t, want, found in results:
@@ -86,6 +135,22 @@ def plan(ctx: Context, provider: Provider, kinds: set[str], progress=None) -> li
             for field in FETCH_FIELDS:
                 if not t.tags.get(field) and found.tags.get(field):
                     tag_groups[(field, tuple(found.tags[field]))].append(t.rel)
+        if "genres" in want:
+            # A wrong genre is worse than no genre: only trust a fingerprint or a
+            # title that also agrees on the length. The rest goes to the report.
+            genres = found.tags.get("GENRE") or []
+            if genres and found.confidence in ("fingerprint", "title+duration"):
+                tag_groups[("GENRE", tuple(genres))].append(t.rel)
+                if report is not None:
+                    report["filled"].append((t.rel, genres, found.confidence, found.matched))
+            elif report is not None:
+                if genres:
+                    reason = f"matched by name only ({found.confidence or 'title'}), length differs"
+                elif found.matched:
+                    reason = "matched, but the source has no genre"
+                else:
+                    reason = "not found"
+                report["skipped"].append((t.rel, reason, found.matched, ", ".join(genres)))
         if "lyrics" in want and found.lyrics.strip():
             lyrics_edits.append(TagEdit(t.rel, "LYRICS", [], [found.lyrics.strip()], found.source))
         if "cover" in want and found.cover_url:
