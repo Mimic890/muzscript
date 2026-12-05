@@ -35,11 +35,39 @@ exceptions = [
 # genuine slash, unlike artist names (AC/DC).
 separators = [", ", "; ", " / ", "/", ";"]
 
+# Values that are not genres: chart names, marketing labels, binary leftovers.
+junk = [
+    "Offizielle Charts", "5+ Wochen", "Billboard Hot 100", "Billboard Hot 100 2026",
+    "English", "Isrc", "People", "Blogs", "Meme", "Novelty", "Sexy", "Furious 7",
+    "Другое", "Remark/Humorous", "Remark/Catchy", "90S",
+]
+
 [genres.aliases]
-# "Canonical genre" = ["variant", ...]
-"Hip-Hop" = ["hip hop", "hiphop", "hip-hop/rap", "rap/hip hop"]
-"R&B" = ["rnb", "r'n'b"]
-"Soundtrack" = ["films", "games", "film score", "film scores", "films/games"]
+# "Canonical genre" = ["variant", ...]. Also used to translate: one library,
+# one language.
+"Hip-Hop" = ["hip hop", "hiphop", "hip-hop/rap", "rap/hip hop", "Хип-хоп", "ヒップホップ", "Hip-hop & Rap"]
+"R&B" = ["rnb", "r'n'b", "Rnb/Swing"]
+"Contemporary R&B" = ["Contemporary R B"]
+"Soundtrack" = ["films", "games", "film score", "film scores", "films/games", "movies",
+                "Фильмы", "Игры", "Саундтреки к фильмам", "Film Soundtracks"]
+"Pop" = ["Поп"]
+"Dance" = ["Танцевальная музыка"]
+"Electronic" = ["Электронная музыка", "Электронная", "Électronique"]
+"Alternative" = ["Альтернативная музыка", "Альтернатива"]
+"Alternative & Indie" = ["Alternative en Indie"]
+"Indie Rock" = ["Инди-рок"]
+"Rap" = ["Рэп"]
+"Latin" = ["Латино"]
+"Latin Pop" = ["Latin pop"]
+"Brazilian" = ["Braziliaanse Muziek"]
+"African" = ["Afrikaanse Muziek"]
+"Asian" = ["Aziatische Muziek"]
+"French" = ["French Music", "フランス音楽"]
+"French Chanson" = ["Franse chansons"]
+"Metal" = ["メタル"]
+"EDM" = ["Edm"]
+"Russian Rap" = ["Rusrap"]
+"Synth-Pop" = ["Synthpop"]
 
 [clean]
 # Tag values containing any of these strings are removed.
@@ -90,6 +118,7 @@ class Rules:
     artist_aliases: dict[str, list[str]] = field(default_factory=dict)
     genre_separators: list[str] = field(default_factory=list)
     genre_aliases: dict[str, list[str]] = field(default_factory=dict)
+    genre_junk: list[str] = field(default_factory=list)
     junk: list[str] = field(default_factory=list)
     junk_fields: list[str] = field(default_factory=list)
     strip_lrc_headers: bool = True
@@ -117,6 +146,7 @@ class Rules:
             artist_aliases=_aliases(artists.get("aliases", {})),
             genre_separators=list(genres.get("separators", [])),
             genre_aliases=_aliases(genres.get("aliases", {})),
+            genre_junk=[str(g) for g in genres.get("junk", [])],
             junk=list(clean.get("junk", [])),
             junk_fields=[f.upper() for f in clean.get("junk_fields", [])],
             strip_lrc_headers=bool(clean.get("strip_lrc_headers", True)),

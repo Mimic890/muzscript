@@ -72,6 +72,16 @@ def test_genres_split_bare_slash_and_semicolon(make_track):
     assert ("Soundtrack",) in proposed
 
 
+def test_genres_translate_and_drop_junk(make_track):
+    make_track("X/a.flac", TITLE="t1", GENRE=["Поп, Альтернативная музыка"])
+    make_track("X/b.flac", TITLE="t2", GENRE=["Billboard Hot 100"])
+    make_track("X/c.flac", TITLE="t3", GENRE=["Hip-Hop/Rap"])
+    proposed = {tuple(p.suggested) for p in genres.plan(ctx_for(make_track.root))}
+    assert ("Pop", "Alternative") in proposed
+    assert () in proposed  # chart name is not a genre
+    assert ("Hip-Hop", "Rap") in proposed
+
+
 def test_clean_rewrites_id3v23_as_v24(make_track):
     from mutagen.id3 import ID3
 
