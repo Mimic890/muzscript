@@ -47,6 +47,26 @@ class Candidate:
     confidence: str = ""
 
 
+# MusicBrainz writes genres in lower case ("electro house"); the rest of a
+# library is Title Case, and Navidrome groups by the exact string.
+SMALL_WORDS = {"and", "of", "the", "in", "or", "a", "to", "for", "n"}
+
+
+def title_case(value: str) -> str:
+    words = value.split()
+    out = []
+    for i, word in enumerate(words):
+        if i and word.lower() in SMALL_WORDS:
+            out.append(word.lower())
+            continue
+        if "&" in word:  # r&b -> R&B
+            word = "&".join([word.split("&")[0]] + [part[:1].upper() + part[1:] for part in word.split("&")[1:]])
+        if word[:1].isalpha():
+            word = word[0].upper() + word[1:]
+        out.append(word)
+    return " ".join(out)
+
+
 def _describe(recording: dict) -> str:
     title = str(recording.get("title") or "")
     artists = ", ".join(str(c.get("name") or "") for c in recording.get("artist-credit") or [])
@@ -297,7 +317,7 @@ class MusicBrainzProvider:
             put("ORGANIZATION", label)
         release_group = release.get("release-group") or {}
         put("RELEASETYPE", release_group.get("primary-type"))
-        genres = [g.get("name") for g in (rec.get("genres") or []) if g.get("name")]
+        genres = [title_case(g.get("name")) for g in (rec.get("genres") or []) if g.get("name")]
         if genres:
             tags["GENRE"] = genres[:GENRE_LIMIT]
         return tags
@@ -338,7 +358,7 @@ class MusicBrainzProvider:
                         group = self._json(
                             f"{MB_API}/release-group/{group_id}", {"inc": "genres", "fmt": "json"}
                         ) or {}
-                        names = [g.get("name") for g in (group.get("genres") or []) if g.get("name")]
+                        names = [title_case(g.get("name")) for g in (group.get("genres") or []) if g.get("name")]
                         if names:
                             found.tags["GENRE"] = names[:GENRE_LIMIT]
             if "cover" in want:

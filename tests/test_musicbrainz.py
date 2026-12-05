@@ -35,6 +35,16 @@ def provider(monkeypatch):
     return p
 
 
+def test_genres_are_title_cased(provider):
+    from muz.providers.musicbrainz import title_case
+
+    assert title_case("electro house") == "Electro House"
+    assert title_case("drum and bass") == "Drum and Bass"
+    assert title_case("r&b") == "R&B"
+    tags = provider._tags(Candidate(recording=RECORDING, release=RELEASE), RELEASE)
+    assert tags["GENRE"] == ["Electronic", "Dance"]
+
+
 def test_verdict_needs_title_and_artist(provider):
     rec = {"title": "Faded", "length": 212000, "artist-credit": [{"name": "Alan Walker"}]}
     assert provider._verdict(Query(title="Faded", artist="Alan Walker", duration=212.0), rec) == "title+duration"
@@ -68,7 +78,7 @@ def test_search_match_and_tags(monkeypatch, provider):
     assert found.tags["ORGANIZATION"] == ["Kreatell Music"]
     assert found.tags["RELEASETYPE"] == ["Single"]
     assert found.tags["TRACKTOTAL"] == ["4"]
-    assert found.tags["GENRE"] == ["electronic", "dance"]
+    assert found.tags["GENRE"] == ["Electronic", "Dance"]
     assert found.cover_url == "https://coverartarchive.org/release/rel-1/front-500"
 
 
