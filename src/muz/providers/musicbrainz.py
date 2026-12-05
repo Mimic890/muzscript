@@ -188,7 +188,10 @@ class MusicBrainzProvider:
         return list((data or {}).get("recordings") or [])
 
     def _by_id(self, recording_id: str) -> dict | None:
-        return self._json(f"{MB_API}/recording/{recording_id}", {"inc": "isrcs+releases+genres", "fmt": "json"})
+        return self._json(
+            f"{MB_API}/recording/{recording_id}",
+            {"inc": "isrcs+releases+genres+artist-credits", "fmt": "json"},
+        )
 
     def _score(self, query: Query, recording: dict) -> float:
         score = float(recording.get("score") or 0) / 100 * 3
@@ -240,15 +243,19 @@ class MusicBrainzProvider:
 
     def _match(self, query: Query) -> Candidate | None:
         ids = self._acoustid_recordings(query)
-        if ids:
-            for recording_id, _ in ids:
-                candidate = self._by_id(recording_id)
-                if candidate is not None:
-                    return Candidate(
-                        recording=candidate,
-                        release=self._release(candidate, query),
-                        confidence="fingerprint",
-                    )
+        for recording_id, _ in ids:
+            candidate = self._by_id(recording_id)
+            if candidate is None:
+                continue
+            # A fingerprint says "this audio", but AcoustID's corpus is small and
+            # short pop tracks collide: insist that the recording also carries the
+            # title we have and the same length before believing it.
+            verdict = self._verdict(query, candidate)
+            return Candidate(
+                recording=candidate,
+                release=self._release(candidate, query),
+                confidence=f"fingerprint+{verdict}" if verdict else "fingerprint",
+            )
         found = self._search(query)
         if not found:
             return None
@@ -323,6 +330,17 @@ class MusicBrainzProvider:
                 if release_id:
                     release_details = self._json(f"{MB_API}/release/{release_id}", {"inc": "labels", "fmt": "json"}) or {}
                 found.tags = self._tags(candidate, release_details)
+                if not found.tags.get("GENRE"):
+                    # The recording often has no genre while its release group has
+                    # one ("rock", "hip hop") - better than nothing, same release.
+                    group_id = ((candidate.release or {}).get("release-group") or {}).get("id")
+                    if group_id:
+                        group = self._json(
+                            f"{MB_API}/release-group/{group_id}", {"inc": "genres", "fmt": "json"}
+                        ) or {}
+                        names = [g.get("name") for g in (group.get("genres") or []) if g.get("name")]
+                        if names:
+                            found.tags["GENRE"] = names[:GENRE_LIMIT]
             if "cover" in want:
                 found.cover_url = self._cover(candidate)
 

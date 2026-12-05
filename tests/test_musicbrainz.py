@@ -125,6 +125,8 @@ def test_acoustid_identifies_by_fingerprint(monkeypatch, provider, tmp_path):
     candidate = provider._match(Query(title="", artist="", path=str(audio)))
     assert candidate is not None
     assert candidate.recording["id"] == "rec-1"
+    # Nothing to check the title against, so it is not a fact - genres refuse it.
+    assert candidate.confidence == "fingerprint"
 
 
 def test_acoustid_is_skipped_without_key(provider, monkeypatch):

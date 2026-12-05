@@ -26,6 +26,11 @@ FETCH_FIELDS = (
 )
 
 
+# A genre is only written when the recording is the same track: identified by
+# sound AND agreeing on title and length, or agreed on title and length by name.
+TRUSTED = ("fingerprint+title+duration", "title+duration")
+
+
 def parse_kinds(raw: str) -> set[str]:
     kinds = {k.strip().lower() for k in raw.split(",") if k.strip()}
     if "all" in kinds:
@@ -139,13 +144,13 @@ def plan(
             # A wrong genre is worse than no genre: only trust a fingerprint or a
             # title that also agrees on the length. The rest goes to the report.
             genres = found.tags.get("GENRE") or []
-            if genres and found.confidence in ("fingerprint", "title+duration"):
+            if genres and found.confidence in TRUSTED:
                 tag_groups[("GENRE", tuple(genres))].append(t.rel)
                 if report is not None:
                     report["filled"].append((t.rel, genres, found.confidence, found.matched))
             elif report is not None:
-                if genres:
-                    reason = f"matched by name only ({found.confidence or 'title'}), length differs"
+                if found.confidence and found.confidence not in TRUSTED:
+                    reason = "matched a different recording (title or length differ)"
                 elif found.matched:
                     reason = "matched, but the source has no genre"
                 else:
