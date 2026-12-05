@@ -69,6 +69,12 @@ def build_parser() -> argparse.ArgumentParser:
     o.add_argument("--acoustic", action="store_true", help="with --dupes: verify by sound using fpcalc")
     o.add_argument("--no-cache", action="store_true", help="re-read every file instead of using .muzcache.db")
     o.add_argument("--no-menu", action="store_true", help="with no action: print the statistics instead of the menu")
+    o.add_argument(
+        "--only",
+        action="append",
+        metavar="PATH",
+        help="work only on files whose path contains PATH (repeat to add more); for pilots and one-off fixes",
+    )
     o.add_argument("--version", action="version", version=f"muz {__version__}")
     return p
 
@@ -317,6 +323,13 @@ def main(argv: list[str] | None = None) -> int:
             args.stats = True
 
         ctx = Context(lib, rules, do_scan(lib, not args.no_cache))
+        if args.only:
+            wanted = [w.casefold() for w in args.only]
+            ctx.scan.tracks = [t for t in ctx.scan.tracks if any(w in t.rel.casefold() for w in wanted)]
+            console.print(f"[dim]--only: {len(ctx.scan.tracks)} of the library matched.[/]")
+            if not ctx.scan.tracks:
+                console.print("[warn]Nothing matched, nothing to do.[/]")
+                return 0
 
         if args.stats:
             s = stats.compute(ctx.scan)

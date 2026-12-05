@@ -63,3 +63,11 @@ def test_cache_is_reused(make_track):
     calls = []
     scan(lib, progress=lambda d, t: calls.append((d, t)))
     assert calls[0] == (1, 1)  # everything came from the cache
+
+def test_only_limits_the_work_to_matching_paths(make_track, capsys):
+    make_track("A/L/01.flac", TITLE="t")
+    make_track("B/L/02.flac", TITLE="u")
+    assert main([str(make_track.root), "--stats", "--only", "B/"]) == 0
+    out = capsys.readouterr().out
+    assert "--only: 1 of the library matched" in out
+    assert "Tracks" in out

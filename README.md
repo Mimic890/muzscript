@@ -141,6 +141,7 @@ terminal (cron, a pipe) muz prints the statistics by itself.
 | `--report artists` | All artists with track counts, plus names that look like the same artist (case, punctuation, Cyrillic vs. Latin). |
 | `--report genres` | All genres with track counts. |
 | `--report missing` | Tracks missing album artist, album, title, track number, cover, lyrics, genre or date. |
+| `--only PATH` | Works only on files whose path contains PATH; repeat it to add more. Every action and report respects it, which is how a pilot on one artist or one album is run without touching the rest of the library. |
 | `--verify` | Decodes the whole audio stream of every file and reports what is broken: not audio at all, decode errors, a length shorter than the header promises (a download cut in the middle) and, for FLAC, audio whose MD5 does not match the checksum stored when the file was encoded. Read-only, and slow by design - it reads every byte. Exits with 1 when something is broken. |
 | `--search TEXT` | Tracks whose artist, album artist, album, title or path contains TEXT. |
 | `--history` | Previous runs with their numbers. |
